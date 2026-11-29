@@ -2097,62 +2097,14 @@
     }
 
     const MYAI_DEFAULT_MODELS = [
-        {
-            id: "gemini-3.8-flash",
-            name: "Gemini 3.8 Flash",
-            provider: "google",
-            group: "기본 추천 모델",
-            desc: "대용량 매뉴얼·PDF 초고속 분석 및 요약 (기본)"
-        },
-        {
-            id: "claude-sonnet-5",
-            name: "Claude Sonnet 5",
-            provider: "anthropic",
-            group: "추천 문서 분석 모델",
-            desc: "정밀한 문서 맥락 파악 및 자연스러운 요약"
-        },
-        {
-            id: "gpt-5.6-sol",
-            name: "GPT-5.6 Sol",
-            provider: "openai",
-            group: "추천 문서 분석 모델",
-            desc: "최신 모델 · 복합 문서 구조화 분석"
-        },
-        {
-            id: "solar-pro4",
-            name: "Solar Pro4",
-            provider: "upstage",
-            group: "추천 문서 분석 모델",
-            desc: "한국어 공문·글쓰기 작업에 특화"
-        },
-        {
-            id: "claude-sonnet-4-6",
-            name: "Claude Sonnet 4.6",
-            provider: "anthropic",
-            group: "추천 문서 분석 모델",
-            desc: "안정적인 공문서·보고서 핵심 추출"
-        },
-        {
-            id: "gpt-5.5",
-            name: "GPT-5.5",
-            provider: "openai",
-            group: "추천 문서 분석 모델",
-            desc: "균형 잡힌 표준 행정·업무 문서 요약"
-        },
-        {
-            id: "claude-haiku-4-5",
-            name: "Claude Haiku 4.5",
-            provider: "anthropic",
-            group: "경량 고속 모델",
-            desc: "빠르고 간결한 쪽지·단문 핵심 추출"
-        },
-        {
-            id: "gpt-4.1-mini",
-            name: "GPT-4.1 Mini",
-            provider: "openai",
-            group: "경량 고속 모델",
-            desc: "경량·고속 실무 요약"
-        }
+        { id: "solar-pro4", name: "Solar Pro4", provider: "upstage", group: "Upstage Solar" },
+        { id: "gpt-5.6-sol", name: "GPT-5.6 Sol", provider: "openai", group: "OpenAI GPT" },
+        { id: "gpt-5.5", name: "GPT-5.5", provider: "openai", group: "OpenAI GPT" },
+        { id: "gpt-4.1-mini", name: "GPT-4.1 Mini", provider: "openai", group: "OpenAI GPT" },
+        { id: "gemini-3.8-flash", name: "Gemini 3.8 Flash", provider: "google", group: "Google Gemini" },
+        { id: "claude-sonnet-5", name: "Claude Sonnet 5", provider: "anthropic", group: "Anthropic Claude" },
+        { id: "claude-sonnet-4-6", name: "Claude Sonnet 4.6", provider: "anthropic", group: "Anthropic Claude" },
+        { id: "claude-haiku-4-5", name: "Claude Haiku 4.5", provider: "anthropic", group: "Anthropic Claude" }
     ];
 
     let myAiActiveModels = [...MYAI_DEFAULT_MODELS];
@@ -2224,23 +2176,24 @@
 
         const merged = [];
         const usedIds = new Set();
-        const providerLabel = {
-            google: "Gemini API",
-            openai: "OpenAI API",
-            anthropic: "Claude API",
-            upstage: "Solar API"
-        };
         const providerGroupName = {
-            google: "Google Gemini",
+            upstage: "Upstage Solar",
             openai: "OpenAI GPT",
-            anthropic: "Anthropic Claude",
-            upstage: "Upstage Solar"
+            google: "Google Gemini",
+            anthropic: "Anthropic Claude"
         };
         const providerRank = {
-            google: 0,
+            upstage: 0,
             openai: 1,
-            anthropic: 2,
-            upstage: 3
+            google: 2,
+            perplexity: 3,
+            anthropic: 4,
+            mistral: 5,
+            qwen: 6,
+            xai: 7,
+            kimi: 8,
+            moonshot: 8,
+            meta: 9
         };
 
         const knownOrderMap = new Map();
@@ -2263,16 +2216,15 @@
                     id,
                     name: entry.displayName && entry.displayName !== id ? entry.displayName : formatLiveModelDisplayName(id),
                     provider: resolvedProvider,
-                    group: groupTitle,
-                    desc: `${providerLabel[resolvedProvider] || "Direct API"} · 사용 가능`
+                    group: groupTitle
                 });
             }
         });
 
-        // 양 앱(MY 노트 / ZenNotes) 동일 결정적 정렬: Google Gemini -> OpenAI GPT -> Anthropic Claude -> Upstage Solar
+        // 양 앱(MY 노트 / ZenNotes) 동일 결정적 정렬: Upstage Solar -> OpenAI GPT -> Google Gemini -> Anthropic Claude
         merged.sort((a, b) => {
-            const ra = Object.prototype.hasOwnProperty.call(providerRank, a.provider) ? providerRank[a.provider] : 9;
-            const rb = Object.prototype.hasOwnProperty.call(providerRank, b.provider) ? providerRank[b.provider] : 9;
+            const ra = Object.prototype.hasOwnProperty.call(providerRank, a.provider) ? providerRank[a.provider] : 99;
+            const rb = Object.prototype.hasOwnProperty.call(providerRank, b.provider) ? providerRank[b.provider] : 99;
             if (ra !== rb) return ra - rb;
 
             const ka = knownOrderMap.has(a.id) ? knownOrderMap.get(a.id) : 9999;
@@ -2388,7 +2340,7 @@
             labelEl.textContent = meta.name || getEffectiveDefaultModelId();
         }
         if (btn) {
-            btn.title = `현재 선택된 AI 모델: ${meta.name} (${meta.desc})`;
+            btn.title = `현재 선택된 AI 모델: ${meta.name}`;
         }
 
         const dropdown = document.getElementById("zen-bh-model-dropdown");
@@ -2406,10 +2358,7 @@
             html += [
                 `<button type="button" class="zen-bh-model-option${isSel ? " is-selected" : ""}" data-model-id="${escapeHtmlStr(m.id)}">`,
                 `<span class="zen-bh-model-opt-icon">${svg}</span>`,
-                `<span class="zen-bh-model-opt-text">`,
                 `<span class="zen-bh-model-opt-name">${escapeHtmlStr(m.name)}</span>`,
-                `<span class="zen-bh-model-opt-desc">${escapeHtmlStr(m.desc)}</span>`,
-                `</span>`,
                 `</button>`
             ].join("");
         });
