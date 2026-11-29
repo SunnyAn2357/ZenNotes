@@ -7352,6 +7352,66 @@ body.light-theme .fm-list.fm-tree .tree-row {
     opacity: 0.82;
 }
 
+.zen-sts-date-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+}
+
+.zen-sts-date-input {
+    padding-right: 34px;
+}
+
+.zen-sts-date-native {
+    position: absolute;
+    right: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 26px;
+    height: 26px;
+    opacity: 0;
+    pointer-events: none;
+    border: 0;
+    padding: 0;
+    margin: 0;
+}
+
+.zen-sts-date-picker-btn {
+    position: absolute;
+    right: 5px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 26px;
+    height: 26px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-muted);
+    opacity: 0.78;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    cursor: pointer;
+    user-select: none;
+    caret-color: transparent;
+    transition: background-color 0.14s ease, color 0.14s ease, opacity 0.14s ease;
+}
+
+.zen-sts-date-picker-btn:hover,
+.zen-sts-date-picker-btn:focus-visible {
+    color: var(--text-main);
+    opacity: 1;
+    background: rgba(148, 163, 184, 0.14);
+    outline: none;
+}
+
+.zen-sts-date-picker-btn svg {
+    display: block;
+    pointer-events: none;
+}
+
 .zen-sts-textarea {
     min-height: 240px;
     resize: vertical;
@@ -9030,7 +9090,7 @@ body.light-theme .zen-settings-card.is-blackhole-theme .zen-switch input:checked
     display: flex;
     flex-direction: row;
     flex-wrap: nowrap;
-    gap: 6px;
+    gap: 10px;
     align-items: center;
 }
 
@@ -9082,7 +9142,7 @@ body.light-theme .bh-priv-ex-dst {
 .bh-priv-chip-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 7px;
+    gap: 10px;
 }
 
 .bh-priv-chip {

@@ -900,6 +900,55 @@
         el._prevDateVal = formatted;
     }
 
+    function openNativeScheduleDatePicker(textInputId, pickerId) {
+        const textEl = document.getElementById(textInputId);
+        const pickerEl = document.getElementById(pickerId);
+        if (!pickerEl) return;
+
+        let isoVal = textEl ? parseKoreanScheduleDateToIso(textEl.value) : "";
+        if (!isoVal) {
+            const now = new Date();
+            isoVal = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+        }
+        pickerEl.value = isoVal;
+
+        try {
+            if (typeof pickerEl.showPicker === "function") {
+                pickerEl.showPicker();
+                return;
+            }
+        } catch { }
+
+        try {
+            pickerEl.focus();
+            pickerEl.click();
+        } catch { }
+    }
+
+    function applyNativeScheduleDatePicker(textInputId, pickerEl) {
+        if (!pickerEl) return;
+        const isoVal = String(pickerEl.value || "").trim();
+        if (!isoVal) return;
+
+        const textEl = document.getElementById(textInputId);
+        if (!textEl) return;
+
+        const formatted = formatIsoToKoreanScheduleDate(isoVal);
+        textEl.value = formatted;
+        textEl._prevDateVal = formatted;
+
+        if (textInputId === "sts-start-date") {
+            const dueEl = document.getElementById("sts-due-date");
+            if (dueEl) {
+                const dueIso = parseKoreanScheduleDateToIso(dueEl.value);
+                if (!dueIso || dueIso < isoVal) {
+                    dueEl.value = formatted;
+                    dueEl._prevDateVal = formatted;
+                }
+            }
+        }
+    }
+
     function normalizeSmartScheduleTimeInput(el) {
         if (!el) return;
         const digits = (el.value || "").replace(/\D/g, "").slice(0, 4);
@@ -1252,21 +1301,7 @@
             const incomingTasks = Array.isArray(ddayPayload && ddayPayload.tasks) ? ddayPayload.tasks : [];
             if (incomingTasks.length === 0) return false;
 
-            const activeStoreId = localStorage.getItem("todoCalendar.activeStoreId") || "default";
-            const storeKey = activeStoreId === "default"
-                ? "todoCalendar.v1"
-                : `todoCalendar.store.${activeStoreId}`;
-
-            let currentStoreObj = null;
-            const rawLocal = localStorage.getItem(storeKey);
-            if (rawLocal) {
-                try {
-                    currentStoreObj = JSON.parse(rawLocal);
-                } catch { }
-            }
-
-            // MyTodoDB_V1 IndexedDB에서도 조회 및 동기화
-            const idbStoreObj = await new Promise((resolve) => {
+            const readIdbKv = (keys) => new Promise((resolve) => {
                 try {
                     const req = indexedDB.open("MyTodoDB_V1", 1);
                     req.onupgradeneeded = (e) => {
@@ -1278,54 +1313,124 @@
                         try {
                             const idb = e.target.result;
                             if (!idb.objectStoreNames.contains("kv")) {
-                                resolve(null);
+                                resolve({});
                                 return;
                             }
                             const tx = idb.transaction("kv", "readonly");
-                            const g = tx.objectStore("kv").get(storeKey);
-                            g.onsuccess = () => {
+                            const store = tx.objectStore("kv");
+                            const out = {};
+                            let pending = keys.length;
+                            if (pending === 0) {
+                                resolve(out);
+                                return;
+                            }
+                            keys.forEach((k) => {
                                 try {
-                                    const val = g.result;
-                                    if (!val) resolve(null);
-                                    else resolve(typeof val === "string" ? JSON.parse(val) : val);
+                                    const g = store.get(k);
+                                    g.onsuccess = () => {
+                                        out[k] = g.result;
+                                        if (--pending === 0) resolve(out);
+                                    };
+                                    g.onerror = () => {
+                                        if (--pending === 0) resolve(out);
+                                    };
                                 } catch {
-                                    resolve(null);
+                                    if (--pending === 0) resolve(out);
                                 }
-                            };
-                            g.onerror = () => resolve(null);
+                            });
                         } catch {
-                            resolve(null);
+                            resolve({});
                         }
                     };
-                    req.onerror = () => resolve(null);
+                    req.onerror = () => resolve({});
                 } catch {
-                    resolve(null);
+                    resolve({});
                 }
             });
 
-            const baseStore = idbStoreObj || currentStoreObj || { version: 1, tasks: [], recurrings: [], holidays: {} };
+            const parseStoreJson = (val) => {
+                if (!val) return null;
+                try {
+                    return typeof val === "string" ? JSON.parse(val) : val;
+                } catch {
+                    return null;
+                }
+            };
+
+            const initKv = await readIdbKv(["todoCalendar.activeStore.v1"]);
+            let activeStoreId = "default";
+            if (initKv["todoCalendar.activeStore.v1"]) {
+                activeStoreId = String(initKv["todoCalendar.activeStore.v1"]);
+            } else {
+                try {
+                    activeStoreId = localStorage.getItem("todoCalendar.activeStore.v1")
+                        || localStorage.getItem("todoCalendar.activeStoreId")
+                        || "default";
+                } catch {
+                    activeStoreId = "default";
+                }
+            }
+            activeStoreId = String(activeStoreId || "default").trim() || "default";
+
+            const storeKey = activeStoreId === "default"
+                ? "todoCalendar.work.v1"
+                : `todoCalendar.work.v1_${activeStoreId}`;
+
+            const storeKv = await readIdbKv([storeKey, "todoCalendar.v1"]);
+            let baseStore = parseStoreJson(storeKv[storeKey]);
+            if (!baseStore) {
+                try {
+                    baseStore = parseStoreJson(localStorage.getItem(storeKey));
+                } catch { }
+            }
+            if (!baseStore && storeKey === "todoCalendar.work.v1") {
+                baseStore = parseStoreJson(storeKv["todoCalendar.v1"]);
+                if (!baseStore) {
+                    try {
+                        baseStore = parseStoreJson(localStorage.getItem("todoCalendar.v1"));
+                    } catch { }
+                }
+            }
+
+            if (!baseStore || typeof baseStore !== "object") {
+                baseStore = { version: 1, tasks: [], recurrings: [], holidays: {} };
+            }
             if (!Array.isArray(baseStore.tasks)) baseStore.tasks = [];
 
             incomingTasks.forEach((t) => {
                 baseStore.tasks.push(Object.assign({}, t));
             });
-            baseStore.updatedAt = new Date().toISOString();
 
+            const nowIso = new Date().toISOString();
+            baseStore.updatedAt = nowIso;
             const serialized = JSON.stringify(baseStore);
+
             try {
+                localStorage.setItem("todoCalendar.cloudUpdatedAt", nowIso);
                 if (serialized.length < 200 * 1024) {
                     localStorage.setItem(storeKey, serialized);
                 }
             } catch { }
 
-            await new Promise((resolve) => {
+            const idbOk = await new Promise((resolve) => {
                 try {
                     const req = indexedDB.open("MyTodoDB_V1", 1);
+                    req.onupgradeneeded = (e) => {
+                        const idb = e.target.result;
+                        if (!idb.objectStoreNames.contains("kv")) idb.createObjectStore("kv");
+                        if (!idb.objectStoreNames.contains("handles")) idb.createObjectStore("handles");
+                    };
                     req.onsuccess = (e) => {
                         try {
                             const idb = e.target.result;
+                            if (!idb.objectStoreNames.contains("kv")) {
+                                resolve(false);
+                                return;
+                            }
                             const tx = idb.transaction("kv", "readwrite");
-                            tx.objectStore("kv").put(serialized, storeKey);
+                            const kv = tx.objectStore("kv");
+                            kv.put(serialized, storeKey);
+                            kv.put(nowIso, "todoCalendar.cloudUpdatedAt");
                             tx.oncomplete = () => resolve(true);
                             tx.onerror = () => resolve(false);
                         } catch {
@@ -1338,7 +1443,7 @@
                 }
             });
 
-            return true;
+            return Boolean(idbOk);
         } catch {
             return false;
         }
@@ -1364,15 +1469,17 @@
             return;
         }
 
-        // 온라인 / 브라우저 환경: 동일 브라우저 MyTodoDB_V1 / localStorage 직접 등록 후 안내
+        // 온라인 / 브라우저 환경(ZenNotes): 동일 도메인의 온라인 일정관리(MyTodoDB_V1)에 직접 등록
         const ok = await registerScheduleInBrowserMyTodoDB(ddayPayload);
-        closeSendToScheduleModal();
         if (ok) {
+            closeSendToScheduleModal();
             if (typeof showToast === "function") {
-                showToast("일정관리에 일정이 등록되었습니다.");
+                showToast("온라인 일정관리에 일정이 등록되었습니다.");
             }
         } else {
-            await exportNoteAsDdaySchedule();
+            if (typeof showToast === "function") {
+                showToast("온라인 일정관리 등록 중 오류가 발생했습니다.");
+            }
         }
     }
 
@@ -6802,6 +6909,8 @@
     window.cancelPendingBlackHoleAutoSchedule = cancelPendingBlackHoleAutoSchedule;
     window.normalizeSmartScheduleDateInput = normalizeSmartScheduleDateInput;
     window.normalizeSmartScheduleTimeInput = normalizeSmartScheduleTimeInput;
+    window.openNativeScheduleDatePicker = openNativeScheduleDatePicker;
+    window.applyNativeScheduleDatePicker = applyNativeScheduleDatePicker;
     window.exportNoteAsDdaySchedule = exportNoteAsDdaySchedule;
     window.sendNoteToScheduleDirectStub = sendNoteToScheduleDirectStub;
 

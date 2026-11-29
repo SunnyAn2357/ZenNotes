@@ -14,31 +14,31 @@
     <script>window.ZEN_ROOT_DRIVE_LABEL = 'ZenNotes(Z:)'; window.ZEN_DESKTOP_ONLY = false;</script>
 
     <!-- ADS 파비콘 및 iOS 홈 화면 아이콘 풀세트 (GitHub Pages ./ 상대경로) -->
-    <link rel="icon" href="./favicon.ico?v=1.11.1" sizes="48x48">
-    <link rel="icon" href="./favicon.svg?v=1.11.1" type="image/svg+xml">
-    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png?v=1.11.1">
-    <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png?v=1.11.1">
-    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=1.11.1">
+    <link rel="icon" href="./favicon.ico?v=1.11.2" sizes="48x48">
+    <link rel="icon" href="./favicon.svg?v=1.11.2" type="image/svg+xml">
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png?v=1.11.2">
+    <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png?v=1.11.2">
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=1.11.2">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="ZenNotes">
-    <link rel="manifest" href="./manifest.json?v=1.11.1">
+    <link rel="manifest" href="./manifest.json?v=1.11.2">
 
     <link rel="stylesheet" href="lib/pretendard/pretendard.css" />
-    <link rel="stylesheet" href="lib/fonts/code-fonts.css?v=1.11.1" />
+    <link rel="stylesheet" href="lib/fonts/code-fonts.css?v=1.11.2" />
     <link rel="stylesheet" href="lib/fontawesome/css/all.min.css">
     <link rel="stylesheet" href="lib/highlight/atom-one-dark.min.css">
     <link href="lib/quill/quill.snow.css" rel="stylesheet">
     <!-- [V4.9.0] pdf.js 4.10.38 (CVE-2024-4367 패치) - 로컬 번들(외부 CDN 차단) -->
     <script type="module">import * as pdfjsLib from "./lib/pdfjs/pdf.min.mjs"; window.pdfjsLib = pdfjsLib;</script>
     <script src="lib/highlight/highlight.min.js"></script>
-    <script src="lib/highlight/highlight-extra-langs.min.js?v=1.11.1"></script>
+    <script src="lib/highlight/highlight-extra-langs.min.js?v=1.11.2"></script>
     <script src="lib/quill/quill.js"></script>
     <script src="lib/html2pdf/html2pdf.bundle.min.js"></script>
     <script src="lib/filesaver/FileSaver.min.js"></script>
 
-    <link rel="stylesheet" href="css/main.css?v=1.11.1">
-    <link rel="stylesheet" href="css/mobile.css?v=1.11.1">
+    <link rel="stylesheet" href="css/main.css?v=1.11.2">
+    <link rel="stylesheet" href="css/mobile.css?v=1.11.2">
 
 </head>
 
@@ -1037,7 +1037,7 @@
             <div class="zen-settings-footer">
                 <div class="zen-settings-app-badge">
                     <i class="fa-solid fa-note-sticky"></i>
-                    <span>ZenNotes V1.9.5</span>
+                    <span>ZenNotes V1.11.2</span>
                 </div>
                 <button type="button" class="zen-settings-done-btn" onclick="closeSettingsModal()">
                     닫기
@@ -1217,11 +1217,33 @@
                 <div class="zen-sts-row-dates">
                     <div class="zen-sts-field">
                         <label class="zen-sts-label" for="sts-start-date">시작일</label>
-                        <input type="text" id="sts-start-date" class="zen-sts-input" inputmode="numeric" maxlength="16" placeholder="2026년 01월 01일" oninput="normalizeSmartScheduleDateInput(this)">
+                        <div class="zen-sts-date-wrap">
+                            <input type="text" id="sts-start-date" class="zen-sts-input zen-sts-date-input" inputmode="numeric" maxlength="16" placeholder="2026년 01월 01일" oninput="normalizeSmartScheduleDateInput(this)">
+                            <input type="date" id="sts-start-date-picker" class="zen-sts-date-native" tabindex="-1" aria-hidden="true" min="1900-01-01" max="2099-12-31" onchange="applyNativeScheduleDatePicker('sts-start-date', this)">
+                            <button type="button" class="zen-sts-date-picker-btn" onclick="openNativeScheduleDatePicker('sts-start-date', 'sts-start-date-picker')" title="달력에서 날짜 선택" aria-label="시작일 달력에서 선택">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                                    <line x1="16" y1="2" x2="16" y2="6"></line>
+                                    <line x1="8" y1="2" x2="8" y2="6"></line>
+                                    <line x1="3" y1="10" x2="21" y2="10"></line>
+                                </svg>
+                            </button>
+                        </div>
                     </div>
                     <div class="zen-sts-field">
                         <label class="zen-sts-label" for="sts-due-date">마감일 <span class="sts-req-star">*</span></label>
-                        <input type="text" id="sts-due-date" class="zen-sts-input" inputmode="numeric" maxlength="16" placeholder="2026년 01월 01일" oninput="normalizeSmartScheduleDateInput(this)">
+                        <div class="zen-sts-date-wrap">
+                            <input type="text" id="sts-due-date" class="zen-sts-input zen-sts-date-input" inputmode="numeric" maxlength="16" placeholder="2026년 01월 01일" oninput="normalizeSmartScheduleDateInput(this)">
+                            <input type="date" id="sts-due-date-picker" class="zen-sts-date-native" tabindex="-1" aria-hidden="true" min="1900-01-01" max="2099-12-31" onchange="applyNativeScheduleDatePicker('sts-due-date', this)">
+                            <button type="button" class="zen-sts-date-picker-btn" onclick="openNativeScheduleDatePicker('sts-due-date', 'sts-due-date-picker')" title="달력에서 날짜 선택" aria-label="마감일 달력에서 선택">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                                    <line x1="16" y1="2" x2="16" y2="6"></line>
+                                    <line x1="8" y1="2" x2="8" y2="6"></line>
+                                    <line x1="3" y1="10" x2="21" y2="10"></line>
+                                </svg>
+                            </button>
+                        </div>
                     </div>
                     <div class="zen-sts-field">
                         <label class="zen-sts-label" for="sts-time-input">시간</label>
@@ -1533,20 +1555,20 @@
         </div>
     </div>
 
-    <script src="js/globals.js?v=1.11.1"></script>
-    <script src="js/db.js?v=1.11.1"></script>
-    <script src="js/ui.js?v=1.11.1"></script>
-    <script src="js/editor.js?v=1.11.1"></script>
-    <script src="js/file_manager.js?v=1.11.1"></script>
-    <script src="js/io.js?v=1.11.1"></script>
-    <script src="js/auth.js?v=1.11.1"></script>
-    <script src="js/zen_bridge.js?v=1.11.1"></script>
+    <script src="js/globals.js?v=1.11.2"></script>
+    <script src="js/db.js?v=1.11.2"></script>
+    <script src="js/ui.js?v=1.11.2"></script>
+    <script src="js/editor.js?v=1.11.2"></script>
+    <script src="js/file_manager.js?v=1.11.2"></script>
+    <script src="js/io.js?v=1.11.2"></script>
+    <script src="js/auth.js?v=1.11.2"></script>
+    <script src="js/zen_bridge.js?v=1.11.2"></script>
 
     <script>
         window.addEventListener('load', () => {
             console.log("=========================================");
             console.log("[ZenNotes] 앱 로딩 완료!");
-            console.log("[ZenNotes] 현재 버전: V1.11.1");
+            console.log("[ZenNotes] 현재 버전: V1.11.2");
             console.log("=========================================");
         });
     </script>
