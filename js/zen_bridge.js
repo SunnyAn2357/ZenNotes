@@ -5570,9 +5570,8 @@
         if (restoreEl) restoreEl.checked = Boolean(cfg.restoreInNote);
         if (detailsEl) detailsEl.classList.toggle("is-disabled", !cfg.enabled);
 
-        const isDesktopProduct = isDesktopWebViewEnv() || Boolean(window.ZEN_DESKTOP_ONLY);
         if (nerItemEl) {
-            nerItemEl.style.display = isDesktopProduct ? "" : "none";
+            nerItemEl.style.display = "";
         }
 
         const chipPairs = [
@@ -5868,6 +5867,427 @@
         return out;
     }
 
+    // ------------------------------------------------------------------------
+    // 브라우저(ZenNotes) 자체 WASM ONNX 한국어 개체명 인식 (평소 0MB / 120초 유휴 해제)
+    // ------------------------------------------------------------------------
+    const WEB_NER_MAX_CONTENT_TOKENS = 510;
+    const WEB_NER_WINDOW_STRIDE = 446;
+    const WEB_NER_IDLE_UNLOAD_MS = 120000;
+    const WEB_NER_KOREAN_SUFFIX_TRIM = [
+        "에게서", "으로부터", "에서", "에게", "으로", "까지", "부터", "님께", "님의",
+        "은", "는", "이", "가", "을", "를", "의", "에", "께", "과", "와", "로", "도", "만", "님", "씨"
+    ];
+
+    let webNerOrtLoadPromise = null;
+    let webNerInitPromise = null;
+    let webNerSession = null;
+    let webNerVocab = null;
+    let webNerId2Label = null;
+    let webNerSpecialIds = { unk: 1, cls: 2, sep: 3 };
+    let webNerIdleTimer = null;
+
+    function unloadBrowserNerSession() {
+        if (webNerIdleTimer) {
+            clearTimeout(webNerIdleTimer);
+            webNerIdleTimer = null;
+        }
+        const sess = webNerSession;
+        webNerSession = null;
+        if (sess && typeof sess.release === "function") {
+            try { Promise.resolve(sess.release()).catch(() => { }); } catch { }
+        }
+    }
+
+    function resetWebNerIdleTimer() {
+        if (webNerIdleTimer) clearTimeout(webNerIdleTimer);
+        webNerIdleTimer = setTimeout(() => {
+            unloadBrowserNerSession();
+        }, WEB_NER_IDLE_UNLOAD_MS);
+    }
+
+    function loadOrtWebScriptOnce() {
+        if (window.ort && window.ort.InferenceSession) {
+            return Promise.resolve(window.ort);
+        }
+        if (webNerOrtLoadPromise) return webNerOrtLoadPromise;
+        webNerOrtLoadPromise = new Promise((resolve, reject) => {
+            const script = document.createElement("script");
+            script.src = "./lib/onnx/ort.wasm.min.js";
+            script.async = true;
+            script.onload = () => {
+                if (window.ort && window.ort.InferenceSession) {
+                    resolve(window.ort);
+                } else {
+                    webNerOrtLoadPromise = null;
+                    reject(new Error("ORT_WEB_GLOBAL_MISSING"));
+                }
+            };
+            script.onerror = () => {
+                webNerOrtLoadPromise = null;
+                reject(new Error("ORT_WEB_SCRIPT_LOAD_FAILED"));
+            };
+            document.head.appendChild(script);
+        });
+        return webNerOrtLoadPromise;
+    }
+
+    async function ensureBrowserNerReady() {
+        if (webNerSession && webNerVocab && webNerId2Label) {
+            resetWebNerIdleTimer();
+            return true;
+        }
+        if (webNerInitPromise) return webNerInitPromise;
+
+        webNerInitPromise = (async () => {
+            try {
+                if (bhIsOpen) {
+                    setBlackHoleStatusPillText("보호 엔진 준비 중...");
+                }
+                const ort = await loadOrtWebScriptOnce();
+                ort.env.wasm.wasmPaths = new URL("./lib/onnx/", window.location.href).href;
+                ort.env.wasm.numThreads = 1;
+                ort.env.wasm.proxy = false;
+
+                if (!webNerVocab || !webNerId2Label) {
+                    const [vocabResp, labelsResp] = await Promise.all([
+                        fetch("./models/vocab.txt"),
+                        fetch("./models/labels.json")
+                    ]);
+                    if (!vocabResp.ok || !labelsResp.ok) {
+                        throw new Error("NER_METADATA_FETCH_FAILED");
+                    }
+                    const [vocabText, labelsObj] = await Promise.all([
+                        vocabResp.text(),
+                        labelsResp.json()
+                    ]);
+                    const vocabMap = new Map();
+                    const lines = vocabText.split(/\r?\n/);
+                    for (let i = 0; i < lines.length; i++) {
+                        const tok = lines[i];
+                        if (!vocabMap.has(tok)) vocabMap.set(tok, i);
+                    }
+
+                    webNerSpecialIds = {
+                        unk: vocabMap.has("[UNK]") ? vocabMap.get("[UNK]") : 1,
+                        cls: vocabMap.has("[CLS]") ? vocabMap.get("[CLS]") : 2,
+                        sep: vocabMap.has("[SEP]") ? vocabMap.get("[SEP]") : 3
+                    };
+                    const id2Label = Object.create(null);
+                    Object.keys(labelsObj || {}).forEach((k) => {
+                        id2Label[Number(k)] = String(labelsObj[k] || "O");
+                    });
+                    webNerVocab = vocabMap;
+                    webNerId2Label = id2Label;
+                }
+
+                const modelResp = await fetch("./models/koelectra-small-ner-int8.onnx");
+                if (!modelResp.ok) {
+                    throw new Error("NER_MODEL_FETCH_FAILED");
+                }
+                const modelBytes = await modelResp.arrayBuffer();
+                webNerSession = await ort.InferenceSession.create(modelBytes, {
+                    executionProviders: ["wasm"],
+                    graphOptimizationLevel: "all"
+                });
+                resetWebNerIdleTimer();
+                return true;
+            } catch (err) {
+                console.warn("[ZenPrivacy] Browser ONNX NER initialization failed:", err);
+                return false;
+            } finally {
+                webNerInitPromise = null;
+            }
+        })();
+
+        return webNerInitPromise;
+    }
+
+    function isBasicSplitPunctuationJs(ch) {
+        const cp = ch.charCodeAt(0);
+        if ((cp >= 33 && cp <= 47) || (cp >= 58 && cp <= 64) || (cp >= 91 && cp <= 96) || (cp >= 123 && cp <= 126)) {
+            return true;
+        }
+        try {
+            return /\p{P}/u.test(ch);
+        } catch {
+            return false;
+        }
+    }
+
+    function tokenizeWordPieceWithOffsetsJs(text, vocabMap, unkId) {
+        const outTokens = [];
+        const n = text.length;
+        let i = 0;
+
+        while (i < n) {
+            if (/\s/.test(text[i])) {
+                i++;
+                continue;
+            }
+            const wordStart = i;
+            if (isBasicSplitPunctuationJs(text[i])) {
+                i++;
+            } else {
+                while (i < n && !/\s/.test(text[i]) && !isBasicSplitPunctuationJs(text[i])) {
+                    i++;
+                }
+            }
+            const wordEnd = i;
+            const word = text.slice(wordStart, wordEnd);
+            if (!word) continue;
+
+            if (word.length > 100) {
+                outTokens.push({ id: unkId, start: wordStart, end: wordEnd, isContinuation: false });
+                continue;
+            }
+
+            let subStart = 0;
+            let isBad = false;
+            const pieceList = [];
+            while (subStart < word.length) {
+                let subEnd = word.length;
+                let matchedId = -1;
+                while (subStart < subEnd) {
+                    let sub = word.slice(subStart, subEnd);
+                    if (subStart > 0) sub = "##" + sub;
+                    if (vocabMap.has(sub)) {
+                        matchedId = vocabMap.get(sub);
+                        break;
+                    }
+                    subEnd--;
+                }
+                if (matchedId === -1) {
+                    isBad = true;
+                    break;
+                }
+                pieceList.push({
+                    id: matchedId,
+                    start: wordStart + subStart,
+                    end: wordStart + subEnd,
+                    isContinuation: subStart > 0
+                });
+                subStart = subEnd;
+            }
+
+            if (isBad) {
+                outTokens.push({ id: unkId, start: wordStart, end: wordEnd, isContinuation: false });
+            } else {
+                pieceList.forEach((p) => outTokens.push(p));
+            }
+        }
+        return outTokens;
+    }
+
+    function mapWebNerLabelCategory(label, detectPerson, detectOrg, detectLocation) {
+        if (!label || label === "O") return "";
+        if (detectPerson && (label === "PER-B" || label === "PER-I")) return "person";
+        if (detectOrg && (label === "ORG-B" || label === "ORG-I")) return "org";
+        if (detectLocation && (label === "LOC-B" || label === "LOC-I")) return "location";
+        return "";
+    }
+
+    function cleanWebNerEntitySurface(raw, category) {
+        let s = String(raw || "").trim().replace(/^["'()\[\]<>,.:;!?]+|["'()\[\]<>,.:;!?]+$/g, "");
+        if (!s) return "";
+        if (category === "person") {
+            for (let i = 0; i < WEB_NER_KOREAN_SUFFIX_TRIM.length; i++) {
+                const suf = WEB_NER_KOREAN_SUFFIX_TRIM[i];
+                if (s.endsWith(suf) && s.length - suf.length >= 2) {
+                    s = s.slice(0, s.length - suf.length).trim();
+                    break;
+                }
+            }
+        }
+        return s;
+    }
+
+    async function scanLocalNerInBrowser(text, config) {
+        if (isBlackHoleDisabledViewport()) return [];
+        const cfg = normalizeBhPrivacyConfig(config);
+        const detectPerson = Boolean(cfg.nerPerson);
+        const detectOrg = Boolean(cfg.nerOrg);
+        const detectLocation = Boolean(cfg.nerLoc);
+        if (!cfg.detectNer || (!detectPerson && !detectOrg && !detectLocation)) return [];
+
+        const rawText = String(text || "");
+        if (!rawText.trim()) return [];
+        const capped = rawText.length > 80000 ? rawText.slice(0, 80000) : rawText;
+
+        const ready = await ensureBrowserNerReady();
+        if (!ready || !webNerSession || !webNerVocab || !webNerId2Label) return [];
+
+        const ort = window.ort;
+        const wpTokens = tokenizeWordPieceWithOffsetsJs(capped, webNerVocab, webNerSpecialIds.unk);
+        if (wpTokens.length === 0) {
+            resetWebNerIdleTimer();
+            return [];
+        }
+
+        const rawSpans = [];
+        let startTok = 0;
+
+        while (startTok < wpTokens.length) {
+            const take = Math.min(WEB_NER_MAX_CONTENT_TOKENS, wpTokens.length - startTok);
+            const seqLen = take + 2;
+
+            const inputIds = new BigInt64Array(seqLen);
+            const attentionMask = new BigInt64Array(seqLen);
+            const tokenTypeIds = new BigInt64Array(seqLen);
+
+            inputIds[0] = BigInt(webNerSpecialIds.cls);
+            attentionMask[0] = 1n;
+            for (let i = 0; i < take; i++) {
+                inputIds[i + 1] = BigInt(wpTokens[startTok + i].id);
+                attentionMask[i + 1] = 1n;
+            }
+            inputIds[seqLen - 1] = BigInt(webNerSpecialIds.sep);
+            attentionMask[seqLen - 1] = 1n;
+
+            const feeds = {
+                input_ids: new ort.Tensor("int64", inputIds, [1, seqLen]),
+                attention_mask: new ort.Tensor("int64", attentionMask, [1, seqLen]),
+                token_type_ids: new ort.Tensor("int64", tokenTypeIds, [1, seqLen])
+            };
+
+            const outputs = await webNerSession.run(feeds);
+            const outName = webNerSession.outputNames && webNerSession.outputNames[0] ? webNerSession.outputNames[0] : "logits";
+            const outTensor = outputs[outName] || outputs.logits;
+            if (!outTensor || !outTensor.data || !outTensor.dims) break;
+
+            const logits = outTensor.data;
+            const numLabels = outTensor.dims[2];
+
+            let activeCat = "";
+            let spanStart = -1;
+            let spanEnd = -1;
+            let spanHeadProb = 0;
+            let spanProbSum = 0;
+            let spanTokCount = 0;
+
+            const flushSpan = () => {
+                if (!activeCat || spanStart < 0 || spanEnd <= spanStart || spanTokCount <= 0) return;
+                const avgProb = spanProbSum / spanTokCount;
+                const threshold = activeCat === "person" ? 0.68 : 0.75;
+                if (avgProb >= threshold && spanHeadProb >= 0.62) {
+                    rawSpans.push({ cat: activeCat, start: spanStart, end: spanEnd, score: avgProb });
+                }
+                activeCat = "";
+                spanStart = -1;
+                spanEnd = -1;
+                spanHeadProb = 0;
+                spanProbSum = 0;
+                spanTokCount = 0;
+            };
+
+            for (let i = 0; i < take; i++) {
+                const pos = i + 1;
+                const offset = pos * numLabels;
+                let bestLabelId = 0;
+                let maxLogit = -Infinity;
+                for (let c = 0; c < numLabels; c++) {
+                    const v = logits[offset + c];
+                    if (v > maxLogit) {
+                        maxLogit = v;
+                        bestLabelId = c;
+                    }
+                }
+                let sumExp = 0;
+                for (let c = 0; c < numLabels; c++) {
+                    sumExp += Math.exp(logits[offset + c] - maxLogit);
+                }
+                const prob = sumExp > 0 ? 1.0 / sumExp : 0;
+                const label = webNerId2Label[bestLabelId] || "O";
+                const tokInfo = wpTokens[startTok + i];
+                const mappedCat = mapWebNerLabelCategory(label, detectPerson, detectOrg, detectLocation);
+
+                if (!mappedCat) {
+                    flushSpan();
+                    continue;
+                }
+
+                const isBegin = label.toUpperCase().endsWith("-B");
+                const adjacent = Boolean(activeCat)
+                    && activeCat === mappedCat
+                    && (!isBegin || tokInfo.isContinuation || tokInfo.start <= spanEnd);
+
+                if (adjacent && spanTokCount < 16) {
+                    spanEnd = Math.max(spanEnd, tokInfo.end);
+                    spanProbSum += prob;
+                    spanTokCount++;
+                } else {
+                    flushSpan();
+                    activeCat = mappedCat;
+                    spanStart = tokInfo.start;
+                    spanEnd = tokInfo.end;
+                    spanHeadProb = prob;
+                    spanProbSum = prob;
+                    spanTokCount = 1;
+                }
+            }
+            flushSpan();
+            if (typeof outTensor.dispose === "function") {
+                try { outTensor.dispose(); } catch { }
+            }
+
+            if (startTok + take >= wpTokens.length) break;
+            startTok += WEB_NER_WINDOW_STRIDE;
+        }
+
+        resetWebNerIdleTimer();
+
+        const catMeta = {
+            person: { tagPrefix: "인명", catLabel: "사람 이름" },
+            org: { tagPrefix: "기관", catLabel: "기관·업체" },
+            location: { tagPrefix: "주소", catLabel: "주소·지명" }
+        };
+
+        const seenOffsets = new Set();
+        const grouped = new Map();
+
+        rawSpans.forEach((sp) => {
+            if (sp.start < 0 || sp.end > capped.length || sp.end <= sp.start) return;
+            const slice = capped.slice(sp.start, sp.end);
+            const cleaned = cleanWebNerEntitySurface(slice, sp.cat);
+            if (!cleaned || cleaned.length < 2 || cleaned.length > 40) return;
+            if (/[\[\]]/.test(cleaned) || /^[\d\s\p{P}]+$/u.test(cleaned)) return;
+
+            const offsetKey = `${sp.cat}:${sp.start}:${sp.end}`;
+            if (seenOffsets.has(offsetKey)) return;
+            seenOffsets.add(offsetKey);
+
+            const meta = catMeta[sp.cat];
+            if (!meta) return;
+
+            const dedupKey = `${sp.cat}\u0001${cleaned}`;
+            const existing = grouped.get(dedupKey);
+            if (existing) {
+                existing.count += 1;
+            } else {
+                const firstIdx = capped.indexOf(cleaned);
+                grouped.set(dedupKey, {
+                    start: firstIdx >= 0 ? firstIdx : sp.start,
+                    raw: cleaned,
+                    tagPrefix: meta.tagPrefix,
+                    catLabel: meta.catLabel,
+                    source: "ner",
+                    count: 1
+                });
+            }
+        });
+
+        return Array.from(grouped.values()).sort((a, b) => a.start - b.start);
+    }
+
+    async function scanLocalNerUnified(text, config) {
+        if (isDesktopWebViewEnv()) {
+            return scanLocalNerDesktop(text, config);
+        }
+        if (!isBlackHoleDisabledViewport()) {
+            return scanLocalNerInBrowser(text, config);
+        }
+        return [];
+    }
+
     function applyPrivacyMasking(text, selectedItems) {
         const src = String(text || "");
         const items = Array.isArray(selectedItems) ? selectedItems.filter((it) => it && it.raw && it.tag) : [];
@@ -5935,7 +6355,7 @@
 
         const combinedText = [customUserPrompt, rawFileText].filter(Boolean).join("\n");
         const stage1Hits = detectStructuredPiiAndCustomWords(combinedText, cfg);
-        const stage2Hits = await scanLocalNerDesktop(combinedText, cfg);
+        const stage2Hits = await scanLocalNerUnified(combinedText, cfg);
 
         // 중복 제거 및 첫 등장 위치 기준 정렬
         const dedupByRaw = new Map();
@@ -6103,6 +6523,7 @@
         applyMasking: applyPrivacyMasking,
         restoreTokens: restorePrivacyTokensInText,
         runPreprocess: runBlackHolePrivacyPreprocess,
+        scanNer: scanLocalNerUnified,
         getConfig: getSavedBhPrivacyConfig,
         saveConfig: saveBhPrivacyConfigLocal
     };

@@ -1,23 +1,24 @@
 // 캐시 이름 (앱을 업데이트할 때마다 v2, v3... 로 숫자를 올려주세요!)
-const CACHE_NAME = 'zennotes-cache-v1.10.0';
+const CACHE_NAME = 'zennotes-cache-v1.10.1';
+const NER_MODEL_CACHE_NAME = 'zennotes-ner-model-v1';
 
 // 반드시 캐싱해야 할 내 서버의 기본 파일들
 const STATIC_ASSETS = [
     './',
     './index.html',
     './manifest.json',
-    './lib/fonts/code-fonts.css?v=1.10.0',
-    './lib/highlight/highlight-extra-langs.min.js?v=1.10.0',
-    './css/main.css?v=1.10.0',
-    './css/mobile.css?v=1.10.0',
-    './js/globals.js?v=1.10.0',
-    './js/db.js?v=1.10.0',
-    './js/ui.js?v=1.10.0',
-    './js/editor.js?v=1.10.0',
-    './js/file_manager.js?v=1.10.0',
-    './js/io.js?v=1.10.0',
-    './js/auth.js?v=1.10.0',
-    './js/zen_bridge.js?v=1.10.0',
+    './lib/fonts/code-fonts.css?v=1.10.1',
+    './lib/highlight/highlight-extra-langs.min.js?v=1.10.1',
+    './css/main.css?v=1.10.1',
+    './css/mobile.css?v=1.10.1',
+    './js/globals.js?v=1.10.1',
+    './js/db.js?v=1.10.1',
+    './js/ui.js?v=1.10.1',
+    './js/editor.js?v=1.10.1',
+    './js/file_manager.js?v=1.10.1',
+    './js/io.js?v=1.10.1',
+    './js/auth.js?v=1.10.1',
+    './js/zen_bridge.js?v=1.10.1',
     './favicon.ico',
     './favicon.svg',
     './apple-touch-icon.png',
@@ -40,13 +41,13 @@ self.addEventListener('install', event => {
     );
 });
 
-// 2. 활성화(Activate) 이벤트: 구버전 캐시를 정리하고 즉시 열린 클라이언트를 인계받습니다.
+// 2. 활성화(Activate) 이벤트: 구버전 캐시를 정리하고 즉시 열린 클라이언트를 인계받습니다. (NER 모델 캐시는 영구 보존)
 self.addEventListener('activate', event => {
     event.waitUntil(
         caches.keys().then(keys => {
             return Promise.all(
                 keys.map(key => {
-                    if (key !== CACHE_NAME) {
+                    if (key !== CACHE_NAME && key !== NER_MODEL_CACHE_NAME) {
                         return caches.delete(key);
                     }
                 })
@@ -55,7 +56,7 @@ self.addEventListener('activate', event => {
     );
 });
 
-// 3. 패치(Fetch) 이벤트: Stale-While-Revalidate + 오프라인 폴백
+// 3. 패치(Fetch) 이벤트: NER 모델/WASM은 Cache-First 영구 보관, 일반 자산은 Stale-While-Revalidate
 self.addEventListener('fetch', event => {
     if (event.request.method !== 'GET') return;
     // 🎯 [V4.3.1] http/https 요청만 처리 (크롬 확장 프로그램 chrome-extension:// 등 캐시 불가 스키마 제외)
@@ -64,6 +65,27 @@ self.addEventListener('fetch', event => {
     // 주의: 구글 로그인, Firebase(인증·Firestore), Timely AI API 등은 캐싱하면 에러가 납니다. 그대로 통과시킵니다.
     const reqUrl = event.request.url;
     if (reqUrl.includes('google') || reqUrl.includes('apis.com') || reqUrl.includes('firebase') || reqUrl.includes('gstatic.com') || reqUrl.includes('timelyai.io')) {
+        return;
+    }
+
+    let reqPath = '';
+    try {
+        reqPath = new URL(reqUrl).pathname;
+    } catch { }
+    if (reqPath.includes('/models/') || reqPath.includes('/lib/onnx/')) {
+        event.respondWith(
+            caches.open(NER_MODEL_CACHE_NAME).then(cache => {
+                return cache.match(event.request).then(cached => {
+                    if (cached) return cached;
+                    return fetch(event.request).then(networkResponse => {
+                        if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+                            cache.put(event.request, networkResponse.clone());
+                        }
+                        return networkResponse;
+                    });
+                });
+            })
+        );
         return;
     }
 
