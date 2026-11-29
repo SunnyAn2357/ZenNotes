@@ -3445,12 +3445,15 @@ const ZEN_DIALOG_ICON_MAP = {
   danger: "fa-solid fa-triangle-exclamation",
   prompt: "fa-solid fa-pen-to-square",
   confirm: "fa-regular fa-circle-question",
+  privacy: "fa-solid fa-shield-halved",
 };
 
 let activeZenDialogState = null;
 
-function finishActiveZenDialog(confirmed, fromPopstate = false) {
+function finishActiveZenDialog(resultOrConfirmed, fromPopstate = false) {
   const modal = document.getElementById("zen-dialog-modal");
+  const slotEl = document.getElementById("zen-dialog-custom-slot");
+  const altBtn = document.getElementById("zen-dialog-alt-btn");
   if (modal) {
     modal.style.display = "none";
     modal.classList.remove("is-open");
@@ -3458,13 +3461,29 @@ function finishActiveZenDialog(confirmed, fromPopstate = false) {
   const state = activeZenDialogState;
   activeZenDialogState = null;
 
+  if (modal && state && state.themeClass) {
+    modal.classList.remove(state.themeClass);
+  }
+  if (slotEl) {
+    slotEl.style.display = "none";
+    slotEl.innerHTML = "";
+  }
+  if (altBtn) {
+    altBtn.style.display = "none";
+    altBtn.onclick = null;
+  }
+
   if (state) {
     const { resolve, mode, pushHistory, inputEl } = state;
     let out = false;
-    if (mode === "confirm") out = Boolean(confirmed);
+    if (mode === "custom") {
+      if (resultOrConfirmed === "alt") out = { action: "alt" };
+      else if (resultOrConfirmed === true || resultOrConfirmed === "confirm") out = { action: "confirm" };
+      else out = { action: "cancel" };
+    } else if (mode === "confirm") out = Boolean(resultOrConfirmed);
     else if (mode === "alert") out = true;
     else if (mode === "prompt") {
-      out = confirmed === true ? (inputEl ? inputEl.value : "") : null;
+      out = resultOrConfirmed === true ? (inputEl ? inputEl.value : "") : null;
     }
     try {
       resolve(out);
@@ -3495,10 +3514,13 @@ function openZenDialogInternal(options) {
   const msgEl = document.getElementById("zen-dialog-message");
   const inputWrap = document.getElementById("zen-dialog-input-wrap");
   const inputEl = document.getElementById("zen-dialog-input");
+  const slotEl = document.getElementById("zen-dialog-custom-slot");
   const cancelBtn = document.getElementById("zen-dialog-cancel-btn");
+  const altBtn = document.getElementById("zen-dialog-alt-btn");
   const confirmBtn = document.getElementById("zen-dialog-confirm-btn");
 
   if (!modal || !titleEl || !msgEl || !cancelBtn || !confirmBtn) {
+    if (mode === "custom") return Promise.resolve({ action: "cancel" });
     return Promise.resolve(mode === "prompt" ? null : mode === "alert");
   }
 
@@ -3506,17 +3528,25 @@ function openZenDialogInternal(options) {
     finishActiveZenDialog(false, true);
   }
 
+  const themeClass = opts.themeClass ? String(opts.themeClass).trim() : "";
+  if (themeClass) {
+    modal.classList.add(themeClass);
+  }
+
   const isDanger = Boolean(opts.danger);
   const isWarning = Boolean(opts.warning);
-  const tone = isDanger
-    ? "danger"
-    : isWarning
-      ? "warning"
-      : opts.tone || (mode === "alert" ? "info" : mode === "prompt" ? "prompt" : "confirm");
+  const tone = opts.tone
+    ? opts.tone
+    : isDanger
+      ? "danger"
+      : isWarning
+        ? "warning"
+        : (mode === "alert" ? "info" : mode === "prompt" ? "prompt" : "confirm");
 
   if (card) {
     card.classList.toggle("is-danger", isDanger);
     card.classList.toggle("is-warning", isWarning);
+    card.classList.toggle("is-wide", Boolean(opts.wide));
   }
   if (titleWrap) {
     titleWrap.classList.toggle("is-danger", isDanger);
@@ -3528,7 +3558,9 @@ function openZenDialogInternal(options) {
 
   titleEl.textContent =
     opts.title || (mode === "alert" ? "안내" : mode === "prompt" ? "입력" : "확인");
-  msgEl.textContent = String(opts.message || "");
+  const msgText = String(opts.message || "");
+  msgEl.textContent = msgText;
+  msgEl.style.display = msgText ? "block" : "none";
 
   if (mode === "prompt" && inputWrap && inputEl) {
     inputWrap.style.display = "block";
@@ -3542,13 +3574,38 @@ function openZenDialogInternal(options) {
     if (inputEl) inputEl.value = "";
   }
 
+  if (slotEl) {
+    if (opts.customHtml || typeof opts.onMount === "function") {
+      slotEl.innerHTML = opts.customHtml ? String(opts.customHtml) : "";
+      slotEl.style.display = "flex";
+      if (typeof opts.onMount === "function") {
+        try {
+          opts.onMount(slotEl);
+        } catch (mountErr) {}
+      }
+    } else {
+      slotEl.innerHTML = "";
+      slotEl.style.display = "none";
+    }
+  }
+
   cancelBtn.style.display = mode === "alert" ? "none" : "flex";
   cancelBtn.textContent = opts.cancelText || "취소";
+  if (altBtn) {
+    if (opts.altText) {
+      altBtn.style.display = "flex";
+      altBtn.textContent = String(opts.altText);
+      altBtn.onclick = () => finishActiveZenDialog("alt", false);
+    } else {
+      altBtn.style.display = "none";
+      altBtn.onclick = null;
+    }
+  }
   confirmBtn.textContent = opts.confirmText || "확인";
   confirmBtn.classList.toggle("is-danger", isDanger);
 
   cancelBtn.onclick = () => finishActiveZenDialog(false, false);
-  confirmBtn.onclick = () => finishActiveZenDialog(true, false);
+  confirmBtn.onclick = () => finishActiveZenDialog(mode === "custom" ? "confirm" : true, false);
 
   if (inputEl) {
     inputEl.onkeydown = (e) => {
@@ -3581,6 +3638,7 @@ function openZenDialogInternal(options) {
       mode,
       pushHistory,
       inputEl,
+      themeClass,
     };
 
     modal.style.display = "flex";
@@ -3612,6 +3670,10 @@ window.zenPrompt = function (message, defaultValue = "", options = {}) {
     message,
     defaultValue,
   });
+};
+
+window.zenCustomDialog = function (options = {}) {
+  return openZenDialogInternal({ ...options, mode: "custom" });
 };
 
 window.closeActiveZenDialog = function (fromPopstate = false) {

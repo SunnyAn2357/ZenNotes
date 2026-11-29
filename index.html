@@ -14,31 +14,31 @@
     <script>window.ZEN_ROOT_DRIVE_LABEL = 'ZenNotes(Z:)'; window.ZEN_DESKTOP_ONLY = false;</script>
 
     <!-- ADS 파비콘 및 iOS 홈 화면 아이콘 풀세트 (GitHub Pages ./ 상대경로) -->
-    <link rel="icon" href="./favicon.ico?v=1.9.11" sizes="48x48">
-    <link rel="icon" href="./favicon.svg?v=1.9.11" type="image/svg+xml">
-    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png?v=1.9.11">
-    <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png?v=1.9.11">
-    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=1.9.11">
+    <link rel="icon" href="./favicon.ico?v=1.10.0" sizes="48x48">
+    <link rel="icon" href="./favicon.svg?v=1.10.0" type="image/svg+xml">
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png?v=1.10.0">
+    <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png?v=1.10.0">
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=1.10.0">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="ZenNotes">
-    <link rel="manifest" href="./manifest.json?v=1.9.11">
+    <link rel="manifest" href="./manifest.json?v=1.10.0">
 
     <link rel="stylesheet" href="lib/pretendard/pretendard.css" />
-    <link rel="stylesheet" href="lib/fonts/code-fonts.css?v=1.9.11" />
+    <link rel="stylesheet" href="lib/fonts/code-fonts.css?v=1.10.0" />
     <link rel="stylesheet" href="lib/fontawesome/css/all.min.css">
     <link rel="stylesheet" href="lib/highlight/atom-one-dark.min.css">
     <link href="lib/quill/quill.snow.css" rel="stylesheet">
     <!-- [V4.9.0] pdf.js 4.10.38 (CVE-2024-4367 패치) - 로컬 번들(외부 CDN 차단) -->
     <script type="module">import * as pdfjsLib from "./lib/pdfjs/pdf.min.mjs"; window.pdfjsLib = pdfjsLib;</script>
     <script src="lib/highlight/highlight.min.js"></script>
-    <script src="lib/highlight/highlight-extra-langs.min.js?v=1.9.11"></script>
+    <script src="lib/highlight/highlight-extra-langs.min.js?v=1.10.0"></script>
     <script src="lib/quill/quill.js"></script>
     <script src="lib/html2pdf/html2pdf.bundle.min.js"></script>
     <script src="lib/filesaver/FileSaver.min.js"></script>
 
-    <link rel="stylesheet" href="css/main.css?v=1.9.11">
-    <link rel="stylesheet" href="css/mobile.css?v=1.9.11">
+    <link rel="stylesheet" href="css/main.css?v=1.10.0">
+    <link rel="stylesheet" href="css/mobile.css?v=1.10.0">
 
 </head>
 
@@ -1292,15 +1292,111 @@
             </div>
             <div class="zen-bh-minimal-footer">
                 <label class="zen-bh-summary-toggle" for="zen-bh-concise-toggle">
-                    <span class="zen-bh-summary-copy">
-                        <span class="zen-bh-summary-main">문서 요약</span>
-                        <span class="zen-bh-summary-desc">일반 문서를 개조식 · 1장 보고서로 만들기</span>
-                    </span>
                     <span class="zen-bh-switch-wrap">
                         <input type="checkbox" id="zen-bh-concise-toggle" class="zen-bh-switch-input">
                         <span class="zen-bh-switch-track" aria-hidden="true"></span>
                     </span>
+                    <span class="zen-bh-summary-copy">
+                        <span class="zen-bh-summary-main">문서 요약</span>
+                        <span class="zen-bh-summary-desc">일반 문서를 개조식 · 1장 보고서로 만들기</span>
+                    </span>
                 </label>
+                <button type="button" id="zen-bh-privacy-settings-btn" class="zen-bh-footer-settings-btn" onclick="openBlackHolePrivacySettingsModal()" aria-label="개인정보·민감정보 보호 설정" title="개인정보·민감정보 보호 설정">
+                    <i class="fa-solid fa-gear"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- [V1.10.0] 블랙홀 전용 개인정보·민감정보 보호 설정 창 (기존 .zen-settings-card 공용 재활용 + 웜 샴페인 골드 테마) -->
+    <div id="bh-privacy-settings-modal" class="fm-modal-overlay is-blackhole-theme" style="display: none; z-index: 1000015;" onclick="if(event.target===this) closeBlackHolePrivacySettingsModal()">
+        <div class="zen-settings-card is-blackhole-theme" role="dialog" aria-modal="true" aria-labelledby="bh-privacy-settings-title" onclick="event.stopPropagation()">
+            <div class="zen-settings-header">
+                <div class="zen-settings-title-wrap">
+                    <i class="fa-solid fa-gear zen-settings-icon"></i>
+                    <span id="bh-privacy-settings-title">개인정보·민감정보 보호 설정</span>
+                </div>
+                <button type="button" class="zen-settings-close-btn" onclick="closeBlackHolePrivacySettingsModal()" aria-label="닫기" title="닫기 (Esc)">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="zen-settings-body bh-priv-settings-body">
+                <div class="zen-settings-item">
+                    <div class="zen-settings-item-info">
+                        <div class="zen-settings-item-label">자동 보호 사용</div>
+                        <div class="zen-settings-item-desc">쪽지·일반 문서 분석 시 민감정보를 자동으로 감지합니다.</div>
+                    </div>
+                    <label class="zen-switch" title="자동 보호 사용 켜기/끄기">
+                        <input type="checkbox" id="bh-priv-enabled-toggle" onchange="handleBhPrivacySettingChange()">
+                        <span class="zen-slider"></span>
+                    </label>
+                </div>
+
+                <div id="bh-priv-details" class="bh-priv-details">
+                    <div class="zen-settings-section-label">감지 항목</div>
+
+                    <div class="zen-settings-item bh-priv-block-item">
+                        <div class="bh-priv-item-head">
+                            <div class="zen-settings-item-info">
+                                <div class="zen-settings-item-label">정형 개인정보</div>
+                                <div class="zen-settings-item-desc">주민등록번호 · 전화번호 · 이메일 · 계좌 · 카드 · 차량번호 · IP</div>
+                            </div>
+                            <label class="zen-switch" title="정형 개인정보 탐지 켜기/끄기">
+                                <input type="checkbox" id="bh-priv-regex-toggle" onchange="handleBhPrivacySettingChange()">
+                                <span class="zen-slider"></span>
+                            </label>
+                        </div>
+                        <div class="bh-priv-example" aria-hidden="true">
+                            <span class="bh-priv-ex-src">010-1234-5678</span>
+                            <span class="bh-priv-ex-arrow">&rarr;</span>
+                            <span class="bh-priv-ex-dst">[연락처_1]</span>
+                        </div>
+                    </div>
+
+                    <div id="bh-priv-ner-item" class="zen-settings-item bh-priv-block-item">
+                        <div class="bh-priv-item-head">
+                            <div class="zen-settings-item-info">
+                                <div class="zen-settings-item-label">문서 속 이름 · 기관 · 주소</div>
+                            </div>
+                            <label class="zen-switch" title="문서 속 이름·기관·주소 탐지 켜기/끄기">
+                                <input type="checkbox" id="bh-priv-ner-toggle" onchange="handleBhPrivacySettingChange()">
+                                <span class="zen-slider"></span>
+                            </label>
+                        </div>
+                        <div class="bh-priv-chip-row" role="group" aria-label="탐지할 개체 유형">
+                            <button type="button" id="bh-priv-ner-person" class="bh-priv-chip" onclick="toggleBhPrivacyNerChip('nerPerson')" aria-pressed="true">사람 이름</button>
+                            <button type="button" id="bh-priv-ner-org" class="bh-priv-chip" onclick="toggleBhPrivacyNerChip('nerOrg')" aria-pressed="false">기관·업체</button>
+                            <button type="button" id="bh-priv-ner-loc" class="bh-priv-chip" onclick="toggleBhPrivacyNerChip('nerLoc')" aria-pressed="false">주소·지명</button>
+                        </div>
+                        <div class="bh-priv-example" aria-hidden="true">
+                            <span class="bh-priv-ex-src">홍길동</span>
+                            <span class="bh-priv-ex-arrow">&rarr;</span>
+                            <span class="bh-priv-ex-dst">[인명_1]</span>
+                        </div>
+                    </div>
+
+                    <div class="zen-settings-section-label">직접 가릴 단어</div>
+                    <div class="bh-priv-words-section">
+                        <div class="zen-settings-item-desc">등록한 단어는 분석 전 [지정어_1] 형태로 자동 가려집니다.</div>
+                        <div class="bh-priv-word-row">
+                            <input type="text" id="bh-priv-word-input" class="link-field-input bh-priv-word-input" placeholder="가릴 단어를 입력하고 Enter를 누르세요." autocomplete="off">
+                            <button type="button" id="bh-priv-word-add-btn" class="bh-priv-word-add-btn" onclick="addBhPrivacyCustomWordFromInput()">추가</button>
+                        </div>
+                        <div id="bh-priv-word-chips" class="bh-priv-word-chips"></div>
+                    </div>
+
+                    <div class="zen-settings-section-label">내 노트에 표시</div>
+                    <div class="zen-settings-item">
+                        <div class="zen-settings-item-info">
+                            <div class="zen-settings-item-label">원래 내용으로 복원</div>
+                            <div class="zen-settings-item-desc">끄면 가려진 상태로 저장됩니다.</div>
+                        </div>
+                        <label class="zen-switch" title="내 노트에 원래 내용으로 복원 켜기/끄기">
+                            <input type="checkbox" id="bh-priv-restore-toggle" onchange="handleBhPrivacySettingChange()">
+                            <span class="zen-slider"></span>
+                        </label>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -1350,28 +1446,30 @@
                 <div id="zen-dialog-input-wrap" class="zen-dialog-input-wrap" style="display: none;">
                     <input type="text" id="zen-dialog-input" class="link-field-input" autocomplete="off">
                 </div>
+                <div id="zen-dialog-custom-slot" class="zen-dialog-custom-slot" style="display: none;"></div>
             </div>
             <div class="fm-modal-footer zen-dialog-footer" onclick="event.stopPropagation()">
                 <button type="button" id="zen-dialog-cancel-btn" class="zen-dialog-btn zen-dialog-btn-cancel">취소</button>
+                <button type="button" id="zen-dialog-alt-btn" class="zen-dialog-btn zen-dialog-btn-alt" style="display: none;">그대로 분석</button>
                 <button type="button" id="zen-dialog-confirm-btn" class="zen-dialog-btn zen-dialog-btn-confirm">확인</button>
             </div>
         </div>
     </div>
 
-    <script src="js/globals.js?v=1.9.11"></script>
-    <script src="js/db.js?v=1.9.11"></script>
-    <script src="js/ui.js?v=1.9.11"></script>
-    <script src="js/editor.js?v=1.9.11"></script>
-    <script src="js/file_manager.js?v=1.9.11"></script>
-    <script src="js/io.js?v=1.9.11"></script>
-    <script src="js/auth.js?v=1.9.11"></script>
-    <script src="js/zen_bridge.js?v=1.9.11"></script>
+    <script src="js/globals.js?v=1.10.0"></script>
+    <script src="js/db.js?v=1.10.0"></script>
+    <script src="js/ui.js?v=1.10.0"></script>
+    <script src="js/editor.js?v=1.10.0"></script>
+    <script src="js/file_manager.js?v=1.10.0"></script>
+    <script src="js/io.js?v=1.10.0"></script>
+    <script src="js/auth.js?v=1.10.0"></script>
+    <script src="js/zen_bridge.js?v=1.10.0"></script>
 
     <script>
         window.addEventListener('load', () => {
             console.log("=========================================");
             console.log("[ZenNotes] 앱 로딩 완료!");
-            console.log("[ZenNotes] 현재 버전: V1.9.11");
+            console.log("[ZenNotes] 현재 버전: V1.10.0");
             console.log("=========================================");
         });
     </script>

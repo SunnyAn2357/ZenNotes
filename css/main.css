@@ -6360,6 +6360,10 @@ body:not(.light-theme) .app-lock-hint-box {
 
 #settings-modal,
 #settings-modal *:not(input):not(textarea),
+#bh-privacy-settings-modal,
+#bh-privacy-settings-modal *:not(input):not(textarea),
+#zen-dialog-modal,
+#zen-dialog-modal *:not(input):not(textarea),
 #app-lock-overlay,
 #app-lock-overlay *:not(input):not(textarea),
 #app-lock-setup-modal,
@@ -7885,17 +7889,53 @@ body.light-theme .zen-sts-chip input:checked + span {
 
 .zen-bh-minimal-footer {
     width: 100%;
-    padding: 2px 4px 0;
-}
-
-.zen-bh-summary-toggle {
-    width: 100%;
+    padding: 2px 2px 0 4px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+}
+
+.zen-bh-summary-toggle {
+    width: auto;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
     cursor: pointer;
     user-select: none;
+}
+
+.zen-bh-footer-settings-btn {
+    width: 28px;
+    height: 28px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: #94a3b8;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 13.5px;
+    flex-shrink: 0;
+    transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.zen-bh-footer-settings-btn:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #f8fafc;
+}
+
+body.light-theme .zen-bh-footer-settings-btn {
+    color: #64748b;
+}
+
+body.light-theme .zen-bh-footer-settings-btn:hover {
+    background: #f1f5f9;
+    color: #0f172a;
 }
 
 .zen-bh-summary-copy {
@@ -8848,6 +8888,456 @@ body.light-theme .zen-dialog-btn-confirm {
 .zen-dialog-btn-confirm.is-danger {
     background: #ef4444 !important;
     color: #ffffff !important;
+}
+
+/* ============================================================================
+   [V1.10.0] 블랙홀 전용 개인정보·민감정보 보호 설정 & 검수 창 (웜 샴페인 골드 · GDWEB Zen 테마)
+   ============================================================================ */
+.zen-settings-card.is-blackhole-theme {
+    background: #17181d !important;
+    border-color: rgba(226, 182, 89, 0.22) !important;
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.62) !important;
+}
+
+body.light-theme .zen-settings-card.is-blackhole-theme {
+    background: #fdfcf9 !important;
+    border-color: #e6dfd1 !important;
+    box-shadow: 0 20px 50px rgba(31, 41, 55, 0.14) !important;
+}
+
+.zen-settings-card.is-blackhole-theme .zen-settings-header {
+    background: #131419 !important;
+    border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+body.light-theme .zen-settings-card.is-blackhole-theme .zen-settings-header {
+    background: #f6f3ec !important;
+    border-bottom-color: #ebe4d7 !important;
+}
+
+.zen-settings-card.is-blackhole-theme .zen-settings-icon {
+    color: #e2b659 !important;
+}
+
+body.light-theme .zen-settings-card.is-blackhole-theme .zen-settings-icon {
+    color: #b88428 !important;
+}
+
+.zen-settings-card.is-blackhole-theme .zen-settings-body {
+    background: #17181d !important;
+    gap: 6px;
+}
+
+body.light-theme .zen-settings-card.is-blackhole-theme .zen-settings-body {
+    background: #fdfcf9 !important;
+}
+
+.zen-settings-card.is-blackhole-theme .zen-settings-section-label {
+    color: #c8a253 !important;
+    border-bottom-color: rgba(255, 255, 255, 0.07) !important;
+    margin-top: 10px;
+}
+
+body.light-theme .zen-settings-card.is-blackhole-theme .zen-settings-section-label {
+    color: #9e6f1e !important;
+    border-bottom-color: #ece6d9 !important;
+}
+
+.zen-settings-card.is-blackhole-theme .zen-slider {
+    background-color: rgba(255, 255, 255, 0.16);
+}
+
+body.light-theme .zen-settings-card.is-blackhole-theme .zen-slider {
+    background-color: #dcd6ca;
+}
+
+.zen-settings-card.is-blackhole-theme .zen-switch input:checked + .zen-slider {
+    background-color: #c9973b !important;
+}
+
+body.light-theme .zen-settings-card.is-blackhole-theme .zen-switch input:checked + .zen-slider {
+    background-color: #b88428 !important;
+}
+
+.bh-priv-details {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    transition: opacity 0.16s ease;
+}
+
+.bh-priv-details.is-disabled {
+    opacity: 0.42;
+    pointer-events: none;
+}
+
+.bh-priv-block-item {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+}
+
+.bh-priv-item-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+}
+
+.bh-priv-example {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 7px;
+    padding: 4px 9px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    font-size: 11.5px;
+    line-height: 1.3;
+}
+
+body.light-theme .bh-priv-example {
+    background: #f5f1e8;
+    border-color: #e9e1d2;
+}
+
+.bh-priv-ex-src {
+    color: #94a3b8;
+    font-variant-numeric: tabular-nums;
+}
+
+body.light-theme .bh-priv-ex-src {
+    color: #6b7280;
+}
+
+.bh-priv-ex-arrow {
+    color: #c8a253;
+    font-size: 11px;
+}
+
+body.light-theme .bh-priv-ex-arrow {
+    color: #9e6f1e;
+}
+
+.bh-priv-ex-dst {
+    color: #e2b659;
+    font-weight: 600;
+}
+
+body.light-theme .bh-priv-ex-dst {
+    color: #8f6215;
+}
+
+.bh-priv-chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+
+.bh-priv-chip {
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.04);
+    color: #94a3b8;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.bh-priv-chip:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #f1f5f9;
+}
+
+.bh-priv-chip.is-active {
+    background: rgba(212, 162, 70, 0.16);
+    border-color: rgba(226, 182, 89, 0.52);
+    color: #f4d388;
+    font-weight: 600;
+}
+
+body.light-theme .bh-priv-chip {
+    background: #f7f4ed;
+    border-color: #e4dccd;
+    color: #6b7280;
+}
+
+body.light-theme .bh-priv-chip:hover {
+    background: #efe9dc;
+    color: #1f2937;
+}
+
+body.light-theme .bh-priv-chip.is-active {
+    background: #f7ecd6;
+    border-color: #cfa045;
+    color: #7c520d;
+}
+
+.bh-priv-words-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 4px 0 2px;
+}
+
+.bh-priv-word-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.bh-priv-word-input {
+    flex: 1;
+    min-width: 0;
+    height: 34px !important;
+    font-size: 12.5px !important;
+    border-radius: 8px !important;
+}
+
+.zen-settings-card.is-blackhole-theme .bh-priv-word-input:focus {
+    border-color: #d4a246 !important;
+    box-shadow: 0 0 0 2px rgba(212, 162, 70, 0.18) !important;
+}
+
+.bh-priv-word-add-btn {
+    height: 34px;
+    padding: 0 13px;
+    border-radius: 8px;
+    border: 1px solid rgba(226, 182, 89, 0.42);
+    background: rgba(212, 162, 70, 0.16);
+    color: #f4d388;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.bh-priv-word-add-btn:hover {
+    background: rgba(212, 162, 70, 0.26);
+}
+
+body.light-theme .bh-priv-word-add-btn {
+    background: #f5ebd5;
+    border-color: #d3a74e;
+    color: #7a500d;
+}
+
+body.light-theme .bh-priv-word-add-btn:hover {
+    background: #eedcb8;
+}
+
+.bh-priv-word-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-height: 6px;
+}
+
+.bh-priv-word-empty {
+    font-size: 11.5px;
+    color: #7c8594;
+}
+
+.bh-priv-word-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 8px 4px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #e5e7eb;
+    font-size: 12px;
+}
+
+body.light-theme .bh-priv-word-chip {
+    background: #f4f0e6;
+    border-color: #e3dac8;
+    color: #374151;
+}
+
+.bh-priv-word-chip-del {
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: #94a3b8;
+    font-size: 11px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+.bh-priv-word-chip-del:hover {
+    background: rgba(239, 68, 68, 0.14);
+    color: #ef4444;
+}
+
+/* 공용 #zen-dialog-modal 확장 슬롯 · 보조 버튼 · 블랙홀 웜 골드 테마 */
+.zen-dialog-card.is-wide {
+    max-width: 468px !important;
+}
+
+.zen-dialog-custom-slot {
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.zen-dialog-btn-alt {
+    background: transparent;
+    color: var(--text-muted);
+    border: 1px solid var(--border) !important;
+}
+
+.zen-dialog-btn-alt:hover {
+    background: var(--surface-hover);
+    color: var(--text-main);
+}
+
+#zen-dialog-modal.is-blackhole-theme .zen-dialog-card {
+    background: #17181d !important;
+    border: 1px solid rgba(226, 182, 89, 0.22) !important;
+}
+
+body.light-theme #zen-dialog-modal.is-blackhole-theme .zen-dialog-card {
+    background: #fdfcf9 !important;
+    border: 1px solid #e6dfd1 !important;
+}
+
+#zen-dialog-modal.is-blackhole-theme .zen-dialog-header {
+    background: #131419 !important;
+    border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+body.light-theme #zen-dialog-modal.is-blackhole-theme .zen-dialog-header {
+    background: #f6f3ec !important;
+    border-bottom-color: #ebe4d7 !important;
+}
+
+#zen-dialog-modal.is-blackhole-theme .zen-dialog-title-wrap i {
+    color: #e2b659 !important;
+}
+
+body.light-theme #zen-dialog-modal.is-blackhole-theme .zen-dialog-title-wrap i {
+    color: #b88428 !important;
+}
+
+#zen-dialog-modal.is-blackhole-theme .zen-dialog-btn-confirm {
+    background: #c59338 !important;
+    color: #ffffff !important;
+    border-color: #c59338 !important;
+}
+
+#zen-dialog-modal.is-blackhole-theme .zen-dialog-btn-confirm:hover {
+    background: #b5832a !important;
+}
+
+.bh-priv-review-summary {
+    font-size: 12px;
+    color: #cbd5e1;
+}
+
+body.light-theme .bh-priv-review-summary {
+    color: #4b5563;
+}
+
+.bh-priv-review-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 240px;
+    overflow-y: auto;
+    padding: 2px 2px 2px 0;
+}
+
+.bh-priv-review-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    cursor: pointer;
+    font-size: 12.5px;
+}
+
+body.light-theme .bh-priv-review-item {
+    background: #f7f4ec;
+    border-color: #eae2d3;
+}
+
+.bh-priv-review-item input[type="checkbox"] {
+    accent-color: #c59338;
+    width: 15px;
+    height: 15px;
+    margin: 0;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.bh-priv-review-main {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+    flex-wrap: wrap;
+}
+
+.bh-priv-review-raw {
+    color: #f1f5f9;
+    font-weight: 600;
+    word-break: break-all;
+}
+
+body.light-theme .bh-priv-review-raw {
+    color: #1f2937;
+}
+
+.bh-priv-review-token {
+    color: #e2b659;
+    font-weight: 600;
+    font-size: 12px;
+}
+
+body.light-theme .bh-priv-review-token {
+    color: #946514;
+}
+
+.bh-priv-review-meta {
+    margin-left: auto;
+    font-size: 11px;
+    color: #94a3b8;
+    flex-shrink: 0;
+}
+
+.bh-priv-review-warning {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 11px;
+    border-radius: 9px;
+    background: rgba(212, 162, 70, 0.12);
+    border: 1px solid rgba(226, 182, 89, 0.32);
+    color: #f3d796;
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+body.light-theme .bh-priv-review-warning {
+    background: #fbf4e4;
+    border-color: #e3c88b;
+    color: #7c520d;
 }
 
 /* [V1.9.3] 데스크톱에서는 모바일 전용 로그인 버튼 숨김 */

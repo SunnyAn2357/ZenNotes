@@ -452,9 +452,59 @@
     // ========================================================================
     const MYAI_KEY_STORAGE_KEY = "zen_myai_api_key";
     const MYAI_PREFS_TS_KEY = "zen_myai_prefs_updated_at";
+    const BH_PRIVACY_STORAGE_KEY = "zen_bh_privacy_config_v1";
 
     function getSavedMyAiApiKey() {
         return (localStorage.getItem(MYAI_KEY_STORAGE_KEY) || "").trim();
+    }
+
+    function getDefaultBhPrivacyConfig() {
+        return {
+            enabled: true,
+            detectStructured: true,
+            detectNer: true,
+            nerPerson: true,
+            nerOrg: false,
+            nerLoc: false,
+            customWords: [],
+            restoreInNote: true
+        };
+    }
+
+    function normalizeBhPrivacyConfig(raw) {
+        const base = getDefaultBhPrivacyConfig();
+        if (!raw || typeof raw !== "object") return base;
+        const words = Array.isArray(raw.customWords)
+            ? Array.from(new Set(raw.customWords.map((w) => String(w || "").trim()).filter((w) => w.length > 0 && w.length <= 80)))
+            : base.customWords;
+        return {
+            enabled: raw.enabled !== false,
+            detectStructured: raw.detectStructured !== false,
+            detectNer: raw.detectNer !== false,
+            nerPerson: raw.nerPerson !== false,
+            nerOrg: Boolean(raw.nerOrg),
+            nerLoc: Boolean(raw.nerLoc),
+            customWords: words,
+            restoreInNote: raw.restoreInNote !== false
+        };
+    }
+
+    function getSavedBhPrivacyConfig() {
+        try {
+            const raw = localStorage.getItem(BH_PRIVACY_STORAGE_KEY);
+            if (!raw) return getDefaultBhPrivacyConfig();
+            return normalizeBhPrivacyConfig(JSON.parse(raw));
+        } catch {
+            return getDefaultBhPrivacyConfig();
+        }
+    }
+
+    function saveBhPrivacyConfigLocal(cfg) {
+        const normalized = normalizeBhPrivacyConfig(cfg);
+        try {
+            localStorage.setItem(BH_PRIVACY_STORAGE_KEY, JSON.stringify(normalized));
+        } catch { }
+        return normalized;
     }
 
     function persistMyAiPrefs(partial = {}) {
@@ -464,6 +514,9 @@
         const modelVal = partial.myAiSelectedModel !== undefined
             ? String(partial.myAiSelectedModel || "").trim()
             : String(localStorage.getItem(MYAI_MODEL_STORAGE_KEY) || "").trim();
+        const privacyVal = partial.privacyConfigJson !== undefined
+            ? String(partial.privacyConfigJson || "").trim()
+            : JSON.stringify(getSavedBhPrivacyConfig());
         try {
             localStorage.setItem(MYAI_PREFS_TS_KEY, String(Date.now()));
         } catch { }
@@ -471,12 +524,14 @@
         if (isDesktopWebViewEnv()) {
             callDesktopBridgeRequest("saveUserPrefs", {
                 myAiApiKey: keyVal,
-                myAiSelectedModel: modelVal
+                myAiSelectedModel: modelVal,
+                privacyConfigJson: privacyVal
             }, 5000).catch(() => { });
         } else if (typeof window.saveZenCloudPreferences === "function") {
             window.saveZenCloudPreferences({
                 myAiApiKey: keyVal,
-                myAiSelectedModel: modelVal
+                myAiSelectedModel: modelVal,
+                privacyConfigJson: privacyVal
             });
         }
     }
@@ -488,9 +543,11 @@
             if (!res || !res.ok) return;
             const diskKey = String(res.myAiApiKey || "").trim();
             const diskModel = String(res.myAiSelectedModel || "").trim();
+            const diskPrivacy = String(res.privacyConfigJson || "").trim();
             const diskUpdated = Number(res.updatedAt || 0);
             const localKey = getSavedMyAiApiKey();
             const localModel = String(localStorage.getItem(MYAI_MODEL_STORAGE_KEY) || "").trim();
+            const localPrivacy = String(localStorage.getItem(BH_PRIVACY_STORAGE_KEY) || "").trim();
             const localUpdated = parseInt(localStorage.getItem(MYAI_PREFS_TS_KEY) || "0", 10);
 
             let updated = false;
@@ -502,11 +559,22 @@
                 localStorage.setItem(MYAI_MODEL_STORAGE_KEY, diskModel);
                 updated = true;
             }
+            if (diskPrivacy && (!localPrivacy || diskUpdated > localUpdated)) {
+                try {
+                    const parsed = JSON.parse(diskPrivacy);
+                    saveBhPrivacyConfigLocal(parsed);
+                    updated = true;
+                } catch { }
+            }
             if (updated) {
                 if (diskUpdated) localStorage.setItem(MYAI_PREFS_TS_KEY, String(diskUpdated));
                 refreshMyAiPrefsFromExternal();
-            } else if ((localKey && !diskKey) || (localModel && !diskModel)) {
-                persistMyAiPrefs({ myAiApiKey: localKey || diskKey, myAiSelectedModel: localModel || diskModel });
+            } else if ((localKey && !diskKey) || (localModel && !diskModel) || (localPrivacy && !diskPrivacy)) {
+                persistMyAiPrefs({
+                    myAiApiKey: localKey || diskKey,
+                    myAiSelectedModel: localModel || diskModel,
+                    privacyConfigJson: localPrivacy || diskPrivacy
+                });
             }
         } catch { }
     }
@@ -514,6 +582,7 @@
     function refreshMyAiPrefsFromExternal() {
         syncMyAiApiKeySettingsUI();
         syncBlackHoleModelPickerUI();
+        syncBhPrivacySettingsModalUI();
         if (!isBlackHoleDisabledViewport() && getSavedMyAiApiKey()) {
             syncTimelyAiLiveModels(false);
         }
@@ -4127,6 +4196,29 @@
             autoSwitchedFrom = visionPick.switchedFrom;
         }
 
+        let effectiveFileText = rawFileText;
+        let effectiveCustomPrompt = customUserPrompt;
+        let privacyTokenMap = null;
+        let privacyRestoreInNote = false;
+
+        if (modeKey !== "official" && savedApiKey && (rawFileText || hasImages)) {
+            const privRes = await runBlackHolePrivacyPreprocess({
+                modeKey,
+                rawFileText,
+                customUserPrompt,
+                hasImages
+            });
+            if (privRes && privRes.cancelled) {
+                return { cancelled: true, modeKey };
+            }
+            if (privRes) {
+                effectiveFileText = privRes.maskedText;
+                effectiveCustomPrompt = privRes.maskedPrompt;
+                privacyTokenMap = privRes.tokenMap;
+                privacyRestoreInNote = Boolean(privRes.restoreInNote);
+            }
+        }
+
         if (modeKey !== "official" && !savedApiKey) {
             aiErrorNotice = "환경설정 > MY AI 개인 API 키에 연동 키(tgpt_s...)를 먼저 저장해 주세요.";
         } else if (!rawFileText && !hasImages) {
@@ -4236,14 +4328,14 @@
                 ].filter(Boolean).join("\n");
 
             const userPromptSections = [];
-            if (customUserPrompt) {
-                userPromptSections.push(`[사용자 추가 프롬프트 (할루시네이션 0% 원칙 범위 내에서 최우선 반영)]\n${customUserPrompt}`);
+            if (effectiveCustomPrompt) {
+                userPromptSections.push(`[사용자 추가 프롬프트 (할루시네이션 0% 원칙 범위 내에서 최우선 반영)]\n${effectiveCustomPrompt}`);
             }
-            if (rawFileText && hasImages) {
-                userPromptSections.push(`파일명: ${rawFileName}\n\n[문서 원문(일부 추출)]\n${rawFileText}`);
+            if (effectiveFileText && hasImages) {
+                userPromptSections.push(`파일명: ${rawFileName}\n\n[문서 원문(일부 추출)]\n${effectiveFileText}`);
                 userPromptSections.push(`[첨부 이미지/스캔 문서(${extractedImages.length}장)도 함께 정밀 판독하여 텍스트·표·도표 내용을 모두 반영해 위 형식대로 분석·정리하세요.]`);
-            } else if (rawFileText) {
-                userPromptSections.push(`파일명: ${rawFileName}\n\n[문서 원문]\n${rawFileText}`);
+            } else if (effectiveFileText) {
+                userPromptSections.push(`파일명: ${rawFileName}\n\n[문서 원문]\n${effectiveFileText}`);
             } else {
                 userPromptSections.push(`파일명: ${rawFileName}\n\n[첨부 이미지/스캔 문서(${extractedImages.length}장)를 직접 판독해 위 형식대로 분석·정리하세요.]`);
             }
@@ -4258,6 +4350,9 @@
                 : await requestTimelyAiCompletion(savedApiKey, targetModelId, systemPrompt, userPrompt, extractedImages);
 
             if (aiResp && aiResp.ok && aiResp.content) {
+                if (privacyTokenMap && privacyRestoreInNote) {
+                    aiResp.content = restorePrivacyTokensInText(aiResp.content, privacyTokenMap);
+                }
                 if (modeKey === "official") {
                     resolvedModelName = `${aiResp.model || "HCX-GOV-THINK-V2-30B"} (범정부 AI)`;
                     const parsedGov = parseAiStructuredJson(aiResp.content);
@@ -4770,6 +4865,24 @@
             };
         }
 
+        let effectivePrompt = trimmedPrompt;
+        let privacyTokenMap = null;
+        let privacyRestoreInNote = false;
+        const privRes = await runBlackHolePrivacyPreprocess({
+            modeKey: "summary",
+            rawFileText: "",
+            customUserPrompt: trimmedPrompt,
+            hasImages: false
+        });
+        if (privRes && privRes.cancelled) {
+            return { cancelled: true, modeKey: "summary" };
+        }
+        if (privRes) {
+            effectivePrompt = privRes.maskedPrompt;
+            privacyTokenMap = privRes.tokenMap;
+            privacyRestoreInNote = Boolean(privRes.restoreInNote);
+        }
+
         const styleInstruction = conciseReportMode
             ? "- 답변 형식: 개조식(핵심 요점 나열) 위주로 1장 보고서 분량에 맞게 간결하고 구조화하여 작성하세요."
             : "- 답변 형식: 문서 초안 작성, 설명, 질의응답 등 요청 성격에 맞게 분량 제한 없이 명확하고 충실하게 작성하세요.";
@@ -4786,8 +4899,11 @@
         ].join("\n");
 
         let autoSwitchedFromPrompt = "";
-        const aiResp = await requestTimelyAiCompletion(savedApiKey, selectedModelMeta.id, systemPrompt, trimmedPrompt);
+        const aiResp = await requestTimelyAiCompletion(savedApiKey, selectedModelMeta.id, systemPrompt, effectivePrompt);
         if (aiResp && aiResp.ok && aiResp.content) {
+            if (privacyTokenMap && privacyRestoreInNote) {
+                aiResp.content = restorePrivacyTokensInText(aiResp.content, privacyTokenMap);
+            }
             if (aiResp.model) {
                 const normRespId = normalizeMyAiModelId(aiResp.model);
                 const matched = myAiActiveModels.find((m) => m.id === normRespId);
@@ -5138,6 +5254,12 @@
             showToast(payload.attachmentWarning);
         }
 
+        if (summaryResult && summaryResult.cancelled) {
+            setBlackHoleStatusPillText(BH_DEFAULT_PROMPT);
+            if (typeof showToast === "function") showToast("분석을 취소했습니다.");
+            return;
+        }
+
         if (bhIsOpen) {
             closeBlackHolePortal();
             await new Promise((resolve) => setTimeout(resolve, 220));
@@ -5208,6 +5330,12 @@
             setBlackHoleSendingUi(false);
         }
         if (!bhIsOpen) return;
+
+        if (summaryResult && summaryResult.cancelled) {
+            setBlackHoleStatusPillText(BH_DEFAULT_PROMPT);
+            if (typeof showToast === "function") showToast("분석을 취소했습니다.");
+            return;
+        }
 
         closeBlackHolePortal();
         await presentAndFinalizeBlackHoleResult(summaryResult, activeMode);
@@ -5286,6 +5414,12 @@
         }
 
         if (!bhIsOpen) return;
+
+        if (promptResult && promptResult.cancelled) {
+            setBlackHoleStatusPillText(BH_DEFAULT_PROMPT);
+            if (typeof showToast === "function") showToast("분석을 취소했습니다.");
+            return;
+        }
 
         closeBlackHolePortal();
         openBlackHoleSummaryInNewNote(promptResult);
@@ -5375,6 +5509,16 @@
                 }
             });
         }
+        const privWordInput = document.getElementById("bh-priv-word-input");
+        if (privWordInput && !privWordInput._bhKeyBound) {
+            privWordInput._bhKeyBound = true;
+            privWordInput.addEventListener("keydown", (e) => {
+                if (e.key === "Enter" && !e.isComposing) {
+                    e.preventDefault();
+                    addBhPrivacyCustomWordFromInput();
+                }
+            });
+        }
         if (!window._zenBhResizeBound) {
             window._zenBhResizeBound = true;
             window.addEventListener("resize", () => {
@@ -5385,6 +5529,554 @@
             });
         }
         syncBlackHoleModelPickerUI();
+        syncBhPrivacySettingsModalUI();
+    }
+
+    // ========================================================================
+    // 6-2. 블랙홀 개인정보·민감정보 3단계 보호 엔진 & 전용 설정 UI [V1.10.0]
+    // ========================================================================
+    const BH_PRIVACY_MAX_WORDS = 60;
+    const BH_BANK_CONTEXT_RE = /(?:계좌|입금|송금|이체|예금주|급여|납부|농협|국민|신한|우리|하나|기업|카카오뱅크|토스뱅크|케이뱅크|새마을금고|신협|우체국|부산은행|대구은행|경남은행|광주은행|전북은행|제주은행|수협|NH|KB|IBK)/i;
+
+    function renderBhPrivacyWordChips(words) {
+        const host = document.getElementById("bh-priv-word-chips");
+        if (!host) return;
+        const list = Array.isArray(words) ? words : [];
+        if (list.length === 0) {
+            host.innerHTML = `<span class="bh-priv-word-empty">등록된 단어가 없습니다.</span>`;
+            return;
+        }
+        host.innerHTML = list.map((w) => {
+            const esc = escapeHtmlStr(w);
+            return `<span class="bh-priv-word-chip"><span>${esc}</span><button type="button" class="bh-priv-word-chip-del" data-word="${esc}" onclick="removeBhPrivacyCustomWord(this.getAttribute('data-word'))" aria-label="삭제" title="삭제">&times;</button></span>`;
+        }).join("");
+    }
+
+    function syncBhPrivacySettingsModalUI() {
+        const cfg = getSavedBhPrivacyConfig();
+        const enabledEl = document.getElementById("bh-priv-enabled-toggle");
+        const regexEl = document.getElementById("bh-priv-regex-toggle");
+        const nerEl = document.getElementById("bh-priv-ner-toggle");
+        const restoreEl = document.getElementById("bh-priv-restore-toggle");
+        const detailsEl = document.getElementById("bh-priv-details");
+        const nerItemEl = document.getElementById("bh-priv-ner-item");
+        const personChip = document.getElementById("bh-priv-ner-person");
+        const orgChip = document.getElementById("bh-priv-ner-org");
+        const locChip = document.getElementById("bh-priv-ner-loc");
+
+        if (enabledEl) enabledEl.checked = Boolean(cfg.enabled);
+        if (regexEl) regexEl.checked = Boolean(cfg.detectStructured);
+        if (nerEl) nerEl.checked = Boolean(cfg.detectNer);
+        if (restoreEl) restoreEl.checked = Boolean(cfg.restoreInNote);
+        if (detailsEl) detailsEl.classList.toggle("is-disabled", !cfg.enabled);
+
+        const isDesktopProduct = isDesktopWebViewEnv() || Boolean(window.ZEN_DESKTOP_ONLY);
+        if (nerItemEl) {
+            nerItemEl.style.display = isDesktopProduct ? "" : "none";
+        }
+
+        const chipPairs = [
+            [personChip, Boolean(cfg.nerPerson)],
+            [orgChip, Boolean(cfg.nerOrg)],
+            [locChip, Boolean(cfg.nerLoc)]
+        ];
+        chipPairs.forEach(([el, active]) => {
+            if (!el) return;
+            el.classList.toggle("is-active", active);
+            el.setAttribute("aria-pressed", active ? "true" : "false");
+            el.disabled = !cfg.detectNer;
+        });
+
+        renderBhPrivacyWordChips(cfg.customWords);
+    }
+
+    function openBlackHolePrivacySettingsModal() {
+        const modal = document.getElementById("bh-privacy-settings-modal");
+        if (!modal) return;
+        closeBlackHoleModelDropdown();
+        syncBhPrivacySettingsModalUI();
+        modal.style.display = "flex";
+    }
+
+    function closeBlackHolePrivacySettingsModal() {
+        const modal = document.getElementById("bh-privacy-settings-modal");
+        if (modal) modal.style.display = "none";
+    }
+
+    function saveAndSyncBhPrivacyConfig(nextCfg) {
+        const saved = saveBhPrivacyConfigLocal(nextCfg);
+        syncBhPrivacySettingsModalUI();
+        persistMyAiPrefs({ privacyConfigJson: JSON.stringify(saved) });
+        return saved;
+    }
+
+    function handleBhPrivacySettingChange() {
+        const cur = getSavedBhPrivacyConfig();
+        const enabledEl = document.getElementById("bh-priv-enabled-toggle");
+        const regexEl = document.getElementById("bh-priv-regex-toggle");
+        const nerEl = document.getElementById("bh-priv-ner-toggle");
+        const restoreEl = document.getElementById("bh-priv-restore-toggle");
+        saveAndSyncBhPrivacyConfig({
+            enabled: enabledEl ? Boolean(enabledEl.checked) : cur.enabled,
+            detectStructured: regexEl ? Boolean(regexEl.checked) : cur.detectStructured,
+            detectNer: nerEl ? Boolean(nerEl.checked) : cur.detectNer,
+            nerPerson: cur.nerPerson,
+            nerOrg: cur.nerOrg,
+            nerLoc: cur.nerLoc,
+            customWords: cur.customWords,
+            restoreInNote: restoreEl ? Boolean(restoreEl.checked) : cur.restoreInNote
+        });
+    }
+
+    function toggleBhPrivacyNerChip(fieldKey) {
+        if (!["nerPerson", "nerOrg", "nerLoc"].includes(fieldKey)) return;
+        const cur = getSavedBhPrivacyConfig();
+        cur[fieldKey] = !Boolean(cur[fieldKey]);
+        saveAndSyncBhPrivacyConfig(cur);
+    }
+
+    function addBhPrivacyCustomWordFromInput() {
+        const input = document.getElementById("bh-priv-word-input");
+        if (!input) return;
+        const word = String(input.value || "").trim();
+        if (!word) {
+            input.focus();
+            return;
+        }
+        if (word.length > 80) {
+            if (typeof showToast === "function") showToast("단어는 80자 이하로 입력해 주세요.");
+            return;
+        }
+        const cur = getSavedBhPrivacyConfig();
+        if (cur.customWords.includes(word)) {
+            input.value = "";
+            input.focus();
+            if (typeof showToast === "function") showToast("이미 등록된 단어입니다.");
+            return;
+        }
+        if (cur.customWords.length >= BH_PRIVACY_MAX_WORDS) {
+            if (typeof showToast === "function") showToast(`단어는 최대 ${BH_PRIVACY_MAX_WORDS}개까지 등록할 수 있습니다.`);
+            return;
+        }
+        cur.customWords.push(word);
+        input.value = "";
+        saveAndSyncBhPrivacyConfig(cur);
+        input.focus();
+    }
+
+    function removeBhPrivacyCustomWord(word) {
+        const target = String(word || "");
+        const cur = getSavedBhPrivacyConfig();
+        cur.customWords = cur.customWords.filter((w) => w !== target);
+        saveAndSyncBhPrivacyConfig(cur);
+    }
+
+    function escapeRegExpStr(str) {
+        return String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+
+    function isValidKoreanRrn(digits13) {
+        if (!/^\d{13}$/.test(digits13)) return false;
+        const mm = parseInt(digits13.slice(2, 4), 10);
+        const dd = parseInt(digits13.slice(4, 6), 10);
+        const genderDigit = parseInt(digits13[6], 10);
+        if (mm < 1 || mm > 12 || dd < 1 || dd > 31 || genderDigit < 1 || genderDigit > 8) {
+            return false;
+        }
+        const weights = [2, 3, 4, 5, 6, 7, 8, 9, 2, 3, 4, 5];
+        let sum = 0;
+        for (let i = 0; i < 12; i++) {
+            sum += parseInt(digits13[i], 10) * weights[i];
+        }
+        const expected = genderDigit >= 5
+            ? (13 - (sum % 11)) % 10
+            : (11 - (sum % 11)) % 10;
+        return expected === parseInt(digits13[12], 10);
+    }
+
+    function isValidLuhnCard(digits) {
+        if (!/^\d{14,16}$/.test(digits)) return false;
+        let sum = 0;
+        let shouldDouble = false;
+        for (let i = digits.length - 1; i >= 0; i--) {
+            let n = parseInt(digits[i], 10);
+            if (shouldDouble) {
+                n *= 2;
+                if (n > 9) n -= 9;
+            }
+            sum += n;
+            shouldDouble = !shouldDouble;
+        }
+        return sum % 10 === 0;
+    }
+
+    function isValidPrivateIpV4(ip) {
+        const parts = String(ip || "").split(".").map((p) => Number(p));
+        if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return false;
+        if (parts[0] === 10) return true;
+        if (parts[0] === 192 && parts[1] === 168) return true;
+        if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
+        return false;
+    }
+
+    function detectStructuredPiiAndCustomWords(text, config) {
+        const src = String(text || "");
+        const cfg = normalizeBhPrivacyConfig(config);
+        const hits = [];
+        const occupiedRanges = [];
+
+        const isRangeFree = (start, end) => !occupiedRanges.some((r) => start < r.end && end > r.start);
+        const pushMatch = (start, end, raw, tagPrefix, catLabel, source) => {
+            if (!raw || !isRangeFree(start, end)) return;
+            occupiedRanges.push({ start, end });
+            hits.push({ start, raw, tagPrefix, catLabel, source });
+        };
+        const isDigitBoundary = (start, end) => {
+            const prev = start > 0 ? src[start - 1] : "";
+            const next = end < src.length ? src[end] : "";
+            return !/\d/.test(prev) && !/\d/.test(next);
+        };
+
+        if (cfg.detectStructured && src) {
+            // 1. 주민등록번호 / 외국인등록번호
+            const rrnRe = /(\d{6})[-.\s]?([1-8]\d{6})/g;
+            let m;
+            while ((m = rrnRe.exec(src)) !== null) {
+                const start = m.index;
+                const end = start + m[0].length;
+                if (!isDigitBoundary(start, end)) continue;
+                const digits13 = `${m[1]}${m[2]}`;
+                if (!isValidKoreanRrn(digits13)) continue;
+                const isFgn = parseInt(digits13[6], 10) >= 5;
+                pushMatch(start, end, m[0], isFgn ? "외국인번호" : "주민번호", isFgn ? "외국인등록번호" : "주민등록번호", "structured");
+            }
+
+            // 2. 신용카드 번호 (Luhn 검증)
+            const cardRe = /(?:\d{4}[-\s]?){3}\d{4}/g;
+            while ((m = cardRe.exec(src)) !== null) {
+                const start = m.index;
+                const end = start + m[0].length;
+                if (!isDigitBoundary(start, end)) continue;
+                const digits = m[0].replace(/\D/g, "");
+                if (!isValidLuhnCard(digits)) continue;
+                pushMatch(start, end, m[0], "카드번호", "신용카드", "structured");
+            }
+
+            // 3. 휴대폰 및 일반·인터넷 전화번호
+            const phoneRe = /(?:01[016789]|02|0[3-6][1-5]|070|080|050\d)[-.\s]?\d{3,4}[-.\s]?\d{4}/g;
+            while ((m = phoneRe.exec(src)) !== null) {
+                const start = m.index;
+                const end = start + m[0].length;
+                if (!isDigitBoundary(start, end)) continue;
+                pushMatch(start, end, m[0], "연락처", "전화번호", "structured");
+            }
+
+            // 4. 이메일 주소
+            const emailRe = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
+            while ((m = emailRe.exec(src)) !== null) {
+                pushMatch(m.index, m.index + m[0].length, m[0], "이메일", "이메일", "structured");
+            }
+
+            // 5. 차량번호
+            const plateRe = /\d{2,3}[가-힣]\s?\d{4}/g;
+            while ((m = plateRe.exec(src)) !== null) {
+                const start = m.index;
+                const end = start + m[0].length;
+                if (!isDigitBoundary(start, end)) continue;
+                pushMatch(start, end, m[0], "차량번호", "차량번호", "structured");
+            }
+
+            // 6. 내부 사설 IPv4
+            const ipRe = /(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})/g;
+            while ((m = ipRe.exec(src)) !== null) {
+                const start = m.index;
+                const end = start + m[0].length;
+                if (!isDigitBoundary(start, end)) continue;
+                if (!isValidPrivateIpV4(m[0])) continue;
+                pushMatch(start, end, m[0], "IP주소", "내부 IP", "structured");
+            }
+
+            // 7. 계좌 키워드 인접 계좌번호
+            const bankRe = /\d{2,6}(?:-\d{2,6}){1,3}/g;
+            while ((m = bankRe.exec(src)) !== null) {
+                const start = m.index;
+                const end = start + m[0].length;
+                if (!isDigitBoundary(start, end)) continue;
+                const digitsOnly = m[0].replace(/\D/g, "");
+                if (digitsOnly.length < 10 || digitsOnly.length > 16) continue;
+                const ctxWindow = src.slice(Math.max(0, start - 32), Math.min(src.length, end + 20));
+                if (!BH_BANK_CONTEXT_RE.test(ctxWindow)) continue;
+                pushMatch(start, end, m[0], "계좌번호", "계좌번호", "structured");
+            }
+        }
+
+        // 8. 사용자 직접 지정 단어 (긴 단어 우선)
+        if (Array.isArray(cfg.customWords) && cfg.customWords.length > 0 && src) {
+            const sortedWords = [...cfg.customWords].sort((a, b) => b.length - a.length);
+            sortedWords.forEach((word) => {
+                const w = String(word || "").trim();
+                if (!w) return;
+                const re = new RegExp(escapeRegExpStr(w), "g");
+                let wm;
+                while ((wm = re.exec(src)) !== null) {
+                    pushMatch(wm.index, wm.index + wm[0].length, wm[0], "지정어", "지정 단어", "custom");
+                }
+            });
+        }
+
+        return hits.sort((a, b) => a.start - b.start);
+    }
+
+    async function scanLocalNerDesktop(text, config) {
+        if (!isDesktopWebViewEnv()) return [];
+        const cfg = normalizeBhPrivacyConfig(config);
+        if (!cfg.detectNer || (!cfg.nerPerson && !cfg.nerOrg && !cfg.nerLoc)) return [];
+        const src = String(text || "").trim();
+        if (!src) return [];
+
+        const resp = await callDesktopBridgeRequest("localNerScanRequest", {
+            text: src,
+            detectPerson: Boolean(cfg.nerPerson),
+            detectOrg: Boolean(cfg.nerOrg),
+            detectLocation: Boolean(cfg.nerLoc)
+        }, 20000);
+
+        if (!resp || !resp.ok || !Array.isArray(resp.entities)) return [];
+
+        const catMeta = {
+            person: { tagPrefix: "인명", catLabel: "사람 이름" },
+            org: { tagPrefix: "기관", catLabel: "기관·업체" },
+            location: { tagPrefix: "주소", catLabel: "주소·지명" }
+        };
+
+        const out = [];
+        resp.entities.forEach((ent) => {
+            const raw = String(ent && ent.text ? ent.text : "").trim();
+            const meta = catMeta[ent && ent.category ? ent.category : ""];
+            if (!meta || raw.length < 2 || /[\[\]]/.test(raw) || /^\d+$/.test(raw)) return;
+            const idx = src.indexOf(raw);
+            if (idx < 0) return;
+            out.push({
+                start: idx,
+                raw,
+                tagPrefix: meta.tagPrefix,
+                catLabel: meta.catLabel,
+                source: "ner",
+                count: Number(ent.count || 1)
+            });
+        });
+        return out;
+    }
+
+    function applyPrivacyMasking(text, selectedItems) {
+        const src = String(text || "");
+        const items = Array.isArray(selectedItems) ? selectedItems.filter((it) => it && it.raw && it.tag) : [];
+        if (!src || items.length === 0) return src;
+
+        const tagByRaw = new Map();
+        items.forEach((it) => {
+            if (!tagByRaw.has(it.raw)) {
+                tagByRaw.set(it.raw, it.tag);
+            }
+        });
+
+        const sortedRaws = Array.from(tagByRaw.keys()).sort((a, b) => b.length - a.length);
+        const re = new RegExp(sortedRaws.map(escapeRegExpStr).join("|"), "g");
+        return src.replace(re, (matched) => tagByRaw.get(matched) || matched);
+    }
+
+    function restorePrivacyTokensInText(text, tokenMap) {
+        const src = String(text || "");
+        if (!src || !tokenMap) return src;
+
+        const mapObj = new Map();
+        if (tokenMap instanceof Map) {
+            tokenMap.forEach((v, k) => {
+                if (k && v) mapObj.set(String(k), String(v));
+            });
+        } else if (typeof tokenMap === "object") {
+            Object.keys(tokenMap).forEach((k) => {
+                if (k && tokenMap[k]) mapObj.set(String(k), String(tokenMap[k]));
+            });
+        }
+        if (mapObj.size === 0) return src;
+
+        const sortedTokens = Array.from(mapObj.keys()).sort((a, b) => b.length - a.length);
+        const re = new RegExp(sortedTokens.map(escapeRegExpStr).join("|"), "g");
+        return src.replace(re, (tok) => mapObj.get(tok) || tok);
+    }
+
+    async function runBlackHolePrivacyPreprocess(opts = {}) {
+        const modeKey = String(opts.modeKey || "summary");
+        const rawFileText = String(opts.rawFileText || "");
+        const customUserPrompt = String(opts.customUserPrompt || "");
+        const hasImages = Boolean(opts.hasImages);
+
+        if (modeKey === "official") {
+            return {
+                cancelled: false,
+                maskedText: rawFileText,
+                maskedPrompt: customUserPrompt,
+                tokenMap: null,
+                restoreInNote: false
+            };
+        }
+
+        const cfg = getSavedBhPrivacyConfig();
+        if (!cfg.enabled) {
+            return {
+                cancelled: false,
+                maskedText: rawFileText,
+                maskedPrompt: customUserPrompt,
+                tokenMap: null,
+                restoreInNote: false
+            };
+        }
+
+        const combinedText = [customUserPrompt, rawFileText].filter(Boolean).join("\n");
+        const stage1Hits = detectStructuredPiiAndCustomWords(combinedText, cfg);
+        const stage2Hits = await scanLocalNerDesktop(combinedText, cfg);
+
+        // 중복 제거 및 첫 등장 위치 기준 정렬
+        const dedupByRaw = new Map();
+        const addHit = (hit) => {
+            if (!hit || !hit.raw) return;
+            const existing = dedupByRaw.get(hit.raw);
+            if (existing) {
+                existing.count += 1;
+                return;
+            }
+            dedupByRaw.set(hit.raw, {
+                start: hit.start,
+                raw: hit.raw,
+                tagPrefix: hit.tagPrefix,
+                catLabel: hit.catLabel,
+                source: hit.source,
+                count: hit.count || 1
+            });
+        };
+
+        stage1Hits.forEach(addHit);
+        stage2Hits.forEach((nerHit) => {
+            const covered = Array.from(dedupByRaw.keys()).some((existingRaw) => existingRaw.includes(nerHit.raw));
+            if (!covered) addHit(nerHit);
+        });
+
+        const findings = Array.from(dedupByRaw.values()).sort((a, b) => a.start - b.start);
+        if (findings.length === 0 && !hasImages) {
+            return {
+                cancelled: false,
+                maskedText: rawFileText,
+                maskedPrompt: customUserPrompt,
+                tokenMap: null,
+                restoreInNote: false
+            };
+        }
+
+        // 항목별 가명 토큰 번호 부여 (문서 내 기존 문자열과 충돌 방지)
+        const prefixCounts = Object.create(null);
+        findings.forEach((item) => {
+            let n = (prefixCounts[item.tagPrefix] || 0) + 1;
+            let candidate = `[${item.tagPrefix}_${n}]`;
+            while (combinedText.includes(candidate)) {
+                n += 1;
+                candidate = `[${item.tagPrefix}_${n}]`;
+            }
+            prefixCounts[item.tagPrefix] = n;
+            item.tag = candidate;
+        });
+
+        const selectedFlags = findings.map(() => true);
+        const listHtml = findings.length > 0
+            ? `<div class="bh-priv-review-summary">감지된 항목 ${findings.length}건 중 가릴 항목을 선택하세요.</div><div class="bh-priv-review-list">${findings.map((item, idx) => `<label class="bh-priv-review-item"><input type="checkbox" class="bh-priv-review-chk" data-idx="${idx}" checked><span class="bh-priv-review-main"><span class="bh-priv-review-raw">${escapeHtmlStr(item.raw)}</span><span class="bh-priv-ex-arrow">&rarr;</span><span class="bh-priv-review-token">${escapeHtmlStr(item.tag)}</span></span><span class="bh-priv-review-meta">${escapeHtmlStr(item.catLabel)}${item.count > 1 ? ` · ${item.count}회` : ""}</span></label>`).join("")}</div>`
+            : "";
+        const imgWarningHtml = hasImages
+            ? `<div class="bh-priv-review-warning"><i class="fa-regular fa-image" aria-hidden="true"></i><span>첨부된 이미지는 내용 가리기 없이 그대로 전송됩니다.</span></div>`
+            : "";
+
+        if (bhIsOpen) {
+            stopBlackHoleCheerRotation();
+            setBlackHoleStatusPillText("민감정보 전송 전 확인 중");
+        }
+
+        let dialogRes = { action: "confirm" };
+        if (typeof window.zenCustomDialog === "function") {
+            dialogRes = await window.zenCustomDialog({
+                themeClass: "is-blackhole-theme",
+                tone: "privacy",
+                wide: true,
+                title: findings.length > 0 ? "민감정보 전송 전 확인" : "이미지 첨부 전송 안내",
+                message: findings.length > 0 ? "외부 분석 모델로 보내기 전에 민감정보를 자동으로 가립니다." : "",
+                customHtml: `${listHtml}${imgWarningHtml}`,
+                onMount: (slotEl) => {
+                    const checkboxes = slotEl.querySelectorAll(".bh-priv-review-chk");
+                    checkboxes.forEach((chk) => {
+                        chk.addEventListener("change", () => {
+                            const idx = parseInt(chk.getAttribute("data-idx") || "-1", 10);
+                            if (idx >= 0 && idx < selectedFlags.length) {
+                                selectedFlags[idx] = Boolean(chk.checked);
+                            }
+                        });
+                    });
+                },
+                cancelText: "취소",
+                altText: findings.length > 0 ? "그대로 분석" : "",
+                confirmText: findings.length > 0 ? "가리고 분석" : "그대로 전송"
+            });
+        }
+
+        if (!dialogRes || dialogRes.action === "cancel") {
+            return { cancelled: true };
+        }
+
+        if (bhIsOpen) {
+            const curModel = getSelectedMyAiModelMeta();
+            setBlackHoleStatusPillText(`분석 요청 중 (${curModel.name})`);
+        }
+
+        if (dialogRes.action === "alt" || findings.length === 0) {
+            return {
+                cancelled: false,
+                maskedText: rawFileText,
+                maskedPrompt: customUserPrompt,
+                tokenMap: null,
+                restoreInNote: false
+            };
+        }
+
+        const chosen = findings.filter((_, idx) => selectedFlags[idx]);
+        if (chosen.length === 0) {
+            return {
+                cancelled: false,
+                maskedText: rawFileText,
+                maskedPrompt: customUserPrompt,
+                tokenMap: null,
+                restoreInNote: false
+            };
+        }
+
+        // 선택된 항목만 1번부터 다시 번호 부여
+        const finalCounts = Object.create(null);
+        const tokenMap = new Map();
+        chosen.forEach((item) => {
+            let n = (finalCounts[item.tagPrefix] || 0) + 1;
+            let candidate = `[${item.tagPrefix}_${n}]`;
+            while (combinedText.includes(candidate) || tokenMap.has(candidate)) {
+                n += 1;
+                candidate = `[${item.tagPrefix}_${n}]`;
+            }
+            finalCounts[item.tagPrefix] = n;
+            item.tag = candidate;
+            tokenMap.set(candidate, item.raw);
+        });
+
+        return {
+            cancelled: false,
+            maskedText: applyPrivacyMasking(rawFileText, chosen),
+            maskedPrompt: applyPrivacyMasking(customUserPrompt, chosen),
+            tokenMap,
+            restoreInNote: Boolean(cfg.restoreInNote)
+        };
     }
 
     // 전역 노출
@@ -5398,6 +6090,22 @@
     window.toggleMyAiApiKeyVisibility = toggleMyAiApiKeyVisibility;
     window.saveMyAiApiKey = saveMyAiApiKey;
     window.refreshMyAiPrefsFromExternal = refreshMyAiPrefsFromExternal;
+
+    window.openBlackHolePrivacySettingsModal = openBlackHolePrivacySettingsModal;
+    window.closeBlackHolePrivacySettingsModal = closeBlackHolePrivacySettingsModal;
+    window.handleBhPrivacySettingChange = handleBhPrivacySettingChange;
+    window.toggleBhPrivacyNerChip = toggleBhPrivacyNerChip;
+    window.addBhPrivacyCustomWordFromInput = addBhPrivacyCustomWordFromInput;
+    window.removeBhPrivacyCustomWord = removeBhPrivacyCustomWord;
+    window.syncBhPrivacySettingsModalUI = syncBhPrivacySettingsModalUI;
+    window.__zenPrivacyEngine = {
+        detectStructured: detectStructuredPiiAndCustomWords,
+        applyMasking: applyPrivacyMasking,
+        restoreTokens: restorePrivacyTokensInText,
+        runPreprocess: runBlackHolePrivacyPreprocess,
+        getConfig: getSavedBhPrivacyConfig,
+        saveConfig: saveBhPrivacyConfigLocal
+    };
 
     window.openSendToScheduleModal = openSendToScheduleModal;
     window.closeSendToScheduleModal = closeSendToScheduleModal;

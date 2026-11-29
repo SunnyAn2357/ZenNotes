@@ -3045,6 +3045,19 @@ document.addEventListener("keydown", (e) => {
             return;
         }
 
+        const zenDialogModal = document.getElementById("zen-dialog-modal");
+        if (zenDialogModal && zenDialogModal.style.display === "flex") {
+            if (typeof closeActiveZenDialog === "function") closeActiveZenDialog(false);
+            return;
+        }
+
+        const bhPrivModal = document.getElementById("bh-privacy-settings-modal");
+        if (bhPrivModal && bhPrivModal.style.display === "flex") {
+            if (typeof closeBlackHolePrivacySettingsModal === "function") closeBlackHolePrivacySettingsModal();
+            else bhPrivModal.style.display = "none";
+            return;
+        }
+
         // [V1.6.0] 블랙홀 포털 및 일정관리 보내기 모달 닫기
         const bhLayer = document.getElementById("zen-blackhole-portal-layer");
         if (bhLayer && bhLayer.style.display !== "none" && bhLayer.style.display !== "") {
@@ -3096,12 +3109,6 @@ document.addEventListener("keydown", (e) => {
         const videoInsertModal = document.getElementById("video-insert-modal");
         if (videoInsertModal && videoInsertModal.style.display === "flex") {
             closeVideoInsertModal();
-            return;
-        }
-
-        const zenDialogModal = document.getElementById("zen-dialog-modal");
-        if (zenDialogModal && zenDialogModal.style.display === "flex") {
-            if (typeof closeActiveZenDialog === "function") closeActiveZenDialog(false);
             return;
         }
 
@@ -3341,6 +3348,13 @@ window.addEventListener("popstate", (e) => {
     const zenDialogModal = document.getElementById("zen-dialog-modal");
     if (zenDialogModal && zenDialogModal.style.display === "flex") {
         if (typeof closeActiveZenDialog === "function") closeActiveZenDialog(true);
+        return;
+    }
+
+    const bhPrivModal = document.getElementById("bh-privacy-settings-modal");
+    if (bhPrivModal && bhPrivModal.style.display === "flex") {
+        if (typeof closeBlackHolePrivacySettingsModal === "function") closeBlackHolePrivacySettingsModal(true);
+        else bhPrivModal.style.display = "none";
         return;
     }
 
