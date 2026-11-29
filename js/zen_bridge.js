@@ -5572,6 +5572,48 @@
                 }
             });
         }
+        const customInstInput = document.getElementById("bh-prompt-custom-instructions");
+        if (customInstInput && !customInstInput._bhBulletBound) {
+            customInstInput._bhBulletBound = true;
+            customInstInput.addEventListener("focus", () => {
+                if (!customInstInput.value) {
+                    customInstInput.value = "• ";
+                    try { customInstInput.setSelectionRange(2, 2); } catch { }
+                }
+            });
+            customInstInput.addEventListener("blur", () => {
+                if (/^[•\s]*$/.test(customInstInput.value || "")) {
+                    customInstInput.value = "";
+                    handleBhCustomInstructionsInput();
+                }
+            });
+            customInstInput.addEventListener("keydown", (e) => {
+                if (e.isComposing) return;
+                const val = customInstInput.value || "";
+                const start = customInstInput.selectionStart || 0;
+                const end = customInstInput.selectionEnd || 0;
+                if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    const nextVal = val.slice(0, start) + "\n• " + val.slice(end);
+                    customInstInput.value = nextVal;
+                    const caret = start + 3;
+                    try { customInstInput.setSelectionRange(caret, caret); } catch { }
+                    handleBhCustomInstructionsInput();
+                } else if (e.key === "Backspace" && start === end) {
+                    if (start === 2 && val.slice(0, 2) === "• ") {
+                        e.preventDefault();
+                        customInstInput.value = val.slice(2);
+                        try { customInstInput.setSelectionRange(0, 0); } catch { }
+                        handleBhCustomInstructionsInput();
+                    } else if (start >= 3 && val.slice(start - 3, start) === "\n• ") {
+                        e.preventDefault();
+                        customInstInput.value = val.slice(0, start - 3) + val.slice(start);
+                        try { customInstInput.setSelectionRange(start - 3, start - 3); } catch { }
+                        handleBhCustomInstructionsInput();
+                    }
+                }
+            });
+        }
         const privWordInput = document.getElementById("bh-priv-word-input");
         if (privWordInput && !privWordInput._bhKeyBound) {
             privWordInput._bhKeyBound = true;
@@ -6608,10 +6650,33 @@
         const triggerBtn = document.getElementById("zen-bh-prompt-btn");
         const raw = inputEl && typeof inputEl.value === "string" ? inputEl.value : "";
         if (countEl) {
-            countEl.textContent = `${raw.length}자`;
+            const len = raw.length;
+            countEl.textContent = len > 5000 ? "5,000 +" : `${len.toLocaleString("ko-KR")}자 / 5,000자`;
         }
         if (triggerBtn) {
             triggerBtn.classList.toggle("is-has-prompt", raw.trim().length > 0 && isBhPromptAttachMode());
+        }
+    }
+
+    function countBhCustomInstructionItems(text) {
+        return String(text || "")
+            .split(/\r?\n/)
+            .map((line) => line.replace(/^\s*[•\-*]+\s*/, "").trim())
+            .filter(Boolean).length;
+    }
+
+    function normalizeBulletedCustomInstructions(text) {
+        const lines = String(text || "")
+            .split(/\r?\n/)
+            .map((line) => line.replace(/^\s*[•\-*]+\s*/, "").trim())
+            .filter(Boolean);
+        return lines.map((line) => `• ${line}`).join("\n");
+    }
+
+    function updateBhCustomInstructionsCount(text) {
+        const countEl = document.getElementById("bh-prompt-custom-count");
+        if (countEl) {
+            countEl.textContent = `${countBhCustomInstructionItems(text)} 건`;
         }
     }
 
@@ -6634,18 +6699,19 @@
         if (sendBtn) sendBtn.disabled = attachMode;
         if (descEl) {
             descEl.textContent = attachMode
-                ? "공문·쪽지·문서 분석시 AI에게 함께 전송"
-                : "지금 전송 버튼으로 바로 보냅니다.";
+                ? "공문·쪽지·문서 분석시 AI에게 사용자 입력 프롬프트를 함께 전송합니다."
+                : "지금 전송 버튼을 누르면 공문·쪽지·문서 분석 없이 프롬프트 지시사항을 즉시 수행합니다.";
         }
         updateBhPromptOneShotMeta();
     }
 
     function syncBhPromptModalUI() {
         const customEl = document.getElementById("bh-prompt-custom-instructions");
-        const saved = getSavedBhCustomInstructions();
+        const saved = normalizeBulletedCustomInstructions(getSavedBhCustomInstructions());
         if (customEl && document.activeElement !== customEl) {
             customEl.value = saved;
         }
+        updateBhCustomInstructionsCount(customEl ? customEl.value : saved);
         handleBhPromptAttachToggleChange();
     }
 
@@ -6672,22 +6738,27 @@
 
     function handleBhCustomInstructionsInput() {
         const customEl = document.getElementById("bh-prompt-custom-instructions");
-        const badgeEl = document.getElementById("bh-prompt-saved-badge");
-        const val = customEl ? String(customEl.value || "") : "";
-        const cleaned = saveBhCustomInstructionsLocal(val);
-        if (badgeEl) {
-            badgeEl.textContent = "저장 중...";
-            badgeEl.classList.remove("is-saved-flash");
+        let rawVal = customEl ? String(customEl.value || "") : "";
+        if (customEl && rawVal.length > 0 && !/^\s*[•\-*]/.test(rawVal)) {
+            const selStart = customEl.selectionStart || 0;
+            const selEnd = customEl.selectionEnd || 0;
+            rawVal = `• ${rawVal}`;
+            customEl.value = rawVal;
+            try { customInstCaretRestore(customEl, selStart + 2, selEnd + 2); } catch { }
         }
+        updateBhCustomInstructionsCount(rawVal);
+        const storable = normalizeBulletedCustomInstructions(rawVal);
+        saveBhCustomInstructionsLocal(storable);
         clearTimeout(bhCustomInstructionsSaveTimer);
         bhCustomInstructionsSaveTimer = setTimeout(() => {
-            persistMyAiPrefs({ customInstructions: cleaned });
-            if (badgeEl) {
-                badgeEl.textContent = "저장됨";
-                badgeEl.classList.add("is-saved-flash");
-                setTimeout(() => badgeEl.classList.remove("is-saved-flash"), 900);
-            }
+            persistMyAiPrefs({ customInstructions: storable });
         }, 420);
+    }
+
+    function customInstCaretRestore(el, start, end) {
+        if (el && typeof el.setSelectionRange === "function") {
+            el.setSelectionRange(start, end);
+        }
     }
 
     // 전역 노출
