@@ -1,23 +1,23 @@
 // 캐시 이름 (앱을 업데이트할 때마다 v2, v3... 로 숫자를 올려주세요!)
-const CACHE_NAME = 'zennotes-cache-v1.9.7';
+const CACHE_NAME = 'zennotes-cache-v1.9.8';
 
 // 반드시 캐싱해야 할 내 서버의 기본 파일들
 const STATIC_ASSETS = [
     './',
     './index.html',
     './manifest.json',
-    './lib/fonts/code-fonts.css?v=1.9.7',
-    './lib/highlight/highlight-extra-langs.min.js?v=1.9.7',
-    './css/main.css?v=1.9.7',
-    './css/mobile.css?v=1.9.7',
-    './js/globals.js?v=1.9.7',
-    './js/db.js?v=1.9.7',
-    './js/ui.js?v=1.9.7',
-    './js/editor.js?v=1.9.7',
-    './js/file_manager.js?v=1.9.7',
-    './js/io.js?v=1.9.7',
-    './js/auth.js?v=1.9.7',
-    './js/zen_bridge.js?v=1.9.7',
+    './lib/fonts/code-fonts.css?v=1.9.8',
+    './lib/highlight/highlight-extra-langs.min.js?v=1.9.8',
+    './css/main.css?v=1.9.8',
+    './css/mobile.css?v=1.9.8',
+    './js/globals.js?v=1.9.8',
+    './js/db.js?v=1.9.8',
+    './js/ui.js?v=1.9.8',
+    './js/editor.js?v=1.9.8',
+    './js/file_manager.js?v=1.9.8',
+    './js/io.js?v=1.9.8',
+    './js/auth.js?v=1.9.8',
+    './js/zen_bridge.js?v=1.9.8',
     './favicon.ico',
     './favicon.svg',
     './apple-touch-icon.png',

@@ -1380,93 +1380,62 @@ body.light-theme .right-pane-header {
 }
 
 .util-note-section {
-    gap: 6px;
+    gap: 8px;
 }
 
-.util-note-move-card {
+.util-note-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 0;
+}
+
+.util-btn-note {
     padding: 8px 10px;
-    border-radius: 9px;
-    background: transparent;
-    border: none;
+    border-radius: 8px;
 }
 
-.util-note-move-card:hover {
-    background: var(--surface-hover);
-}
-
-.util-note-move-left {
+.util-note-move-inline {
     gap: 10px;
     flex: 1;
     min-width: 0;
-}
-
-.util-note-move-texts {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-    min-width: 0;
-    text-align: left;
-}
-
-.util-note-path {
-    font-size: 11px;
-    font-weight: 500;
-    color: var(--text-muted);
-    max-width: 175px;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
-.util-note-move-arrow {
-    font-size: 12px !important;
-    color: var(--text-muted);
+.util-note-move-inline .btn-text {
     flex-shrink: 0;
 }
 
-.util-note-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
+.util-note-path-inline {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--text-muted);
+    opacity: 0.85;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
 }
 
-.util-note-card {
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    gap: 5px;
-    padding: 9px 8px;
-    border-radius: 9px;
-    font-size: 12.5px;
-    font-weight: 600;
-    background: transparent;
-    border: none;
-    text-align: center;
-}
-
-.util-note-card i {
-    font-size: 13.5px;
-}
-
-.util-note-card:hover {
-    background: var(--surface-hover);
-}
-
-.util-note-card.is-pinned {
+.util-btn-note.is-pinned,
+.util-btn-note.is-speaking {
     background: rgba(120, 169, 255, 0.14);
     color: var(--accent);
 }
 
-.util-note-card.is-pinned i {
+.util-btn-note.is-pinned i,
+.util-btn-note.is-pinned:hover i,
+.util-btn-note.is-speaking i,
+.util-btn-note.is-speaking:hover i {
     color: var(--accent);
 }
 
-body.light-theme .util-note-card.is-pinned {
+body.light-theme .util-btn-note.is-pinned,
+body.light-theme .util-btn-note.is-speaking {
     background: rgba(37, 99, 235, 0.1);
 }
 
-.util-note-card.is-disabled {
+.util-btn-note.is-disabled {
     opacity: 0.48;
 }
 
@@ -4066,54 +4035,49 @@ body:not(.light-theme) .zen-lock-btn-confirm:hover {
     background: #e3ab50;
 }
 
-/* 🎯 [V4.2.3] 이동 모달 헤더 '+ 새 폴더' 버튼 및 트리 계층 들여쓰기 스타일 */
+/* 🎯 [V1.9.8] 이동 모달 헤더 보더리스 '+ 새 폴더' 버튼 & 접이식 Zen 트리 스타일 */
 .fm-move-new-folder-btn {
-    padding: 5px 10px;
-    border-radius: 6px;
+    padding: 5px 8px;
+    border-radius: 7px;
     font-size: 12.5px;
-    font-weight: 600;
-    color: var(--accent);
-    background: rgba(120, 169, 255, 0.12);
-    border: 1px solid rgba(120, 169, 255, 0.3);
+    font-weight: 500;
+    color: var(--text-muted);
+    background: transparent;
+    border: none;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    transition: background 0.15s ease, transform 0.15s ease;
+    transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .fm-move-new-folder-btn:hover {
-    background: rgba(120, 169, 255, 0.22);
-    color: var(--accent);
-}
-
-body.light-theme .fm-move-new-folder-btn {
-    background: rgba(37, 99, 235, 0.1);
-    border-color: rgba(37, 99, 235, 0.25);
+    background: var(--surface-hover);
+    color: var(--text-main);
 }
 
 .fm-dest-item {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 9px 14px;
+    gap: 8px;
+    padding: 7.5px 10px;
     border-radius: 8px;
     cursor: pointer;
-    transition: background 0.15s ease, color 0.15s ease;
-    margin-bottom: 3px;
+    transition: background-color 0.15s ease, color 0.15s ease;
+    margin-bottom: 2px;
     font-size: 13.5px;
     border: 1px solid transparent;
 }
 
 .fm-dest-item:hover {
     background: var(--surface-hover);
-    color: var(--accent);
+    color: var(--text-main);
 }
 
 .fm-dest-item.active {
-    background: rgba(120, 169, 255, 0.12);
+    background: rgba(120, 169, 255, 0.14);
     color: var(--accent);
-    border: 1px dashed var(--accent);
+    border-color: transparent;
     font-weight: 600;
 }
 
@@ -4121,13 +4085,55 @@ body.light-theme .fm-dest-item.active {
     background: rgba(37, 99, 235, 0.1);
 }
 
-.fm-dest-tree-branch {
+.fm-dest-chevron-btn {
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: none;
+    background: transparent;
     color: var(--text-muted);
-    opacity: 0.55;
-    font-family: monospace;
-    font-size: 13px;
-    margin-right: -4px;
+    border-radius: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    cursor: pointer;
     flex-shrink: 0;
+    transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.fm-dest-chevron-btn:hover {
+    background: var(--surface-hover);
+    color: var(--text-main);
+}
+
+.fm-dest-chevron-spacer {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    display: inline-block;
+}
+
+.fm-dest-toggle-all-btn {
+    margin-left: auto;
+    padding: 3px 7px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 11.5px;
+    font-weight: 500;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.fm-dest-toggle-all-btn:hover {
+    background: var(--surface-hover);
+    color: var(--text-main);
 }
 
 .fm-dest-current-badge {

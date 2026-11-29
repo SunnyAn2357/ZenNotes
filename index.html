@@ -14,31 +14,31 @@
     <script>window.ZEN_ROOT_DRIVE_LABEL = 'ZenNotes(Z:)'; window.ZEN_DESKTOP_ONLY = false;</script>
 
     <!-- ADS 파비콘 및 iOS 홈 화면 아이콘 풀세트 (GitHub Pages ./ 상대경로) -->
-    <link rel="icon" href="./favicon.ico?v=1.9.7" sizes="48x48">
-    <link rel="icon" href="./favicon.svg?v=1.9.7" type="image/svg+xml">
-    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png?v=1.9.7">
-    <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png?v=1.9.7">
-    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=1.9.7">
+    <link rel="icon" href="./favicon.ico?v=1.9.8" sizes="48x48">
+    <link rel="icon" href="./favicon.svg?v=1.9.8" type="image/svg+xml">
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png?v=1.9.8">
+    <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png?v=1.9.8">
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=1.9.8">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="ZenNotes">
-    <link rel="manifest" href="./manifest.json?v=1.9.7">
+    <link rel="manifest" href="./manifest.json?v=1.9.8">
 
     <link rel="stylesheet" href="lib/pretendard/pretendard.css" />
-    <link rel="stylesheet" href="lib/fonts/code-fonts.css?v=1.9.7" />
+    <link rel="stylesheet" href="lib/fonts/code-fonts.css?v=1.9.8" />
     <link rel="stylesheet" href="lib/fontawesome/css/all.min.css">
     <link rel="stylesheet" href="lib/highlight/atom-one-dark.min.css">
     <link href="lib/quill/quill.snow.css" rel="stylesheet">
     <!-- [V4.9.0] pdf.js 4.10.38 (CVE-2024-4367 패치) - 로컬 번들(외부 CDN 차단) -->
     <script type="module">import * as pdfjsLib from "./lib/pdfjs/pdf.min.mjs"; window.pdfjsLib = pdfjsLib;</script>
     <script src="lib/highlight/highlight.min.js"></script>
-    <script src="lib/highlight/highlight-extra-langs.min.js?v=1.9.7"></script>
+    <script src="lib/highlight/highlight-extra-langs.min.js?v=1.9.8"></script>
     <script src="lib/quill/quill.js"></script>
     <script src="lib/html2pdf/html2pdf.bundle.min.js"></script>
     <script src="lib/filesaver/FileSaver.min.js"></script>
 
-    <link rel="stylesheet" href="css/main.css?v=1.9.7">
-    <link rel="stylesheet" href="css/mobile.css?v=1.9.7">
+    <link rel="stylesheet" href="css/main.css?v=1.9.8">
+    <link rel="stylesheet" href="css/mobile.css?v=1.9.8">
 
 </head>
 
@@ -135,22 +135,6 @@
                         <div class="left-menu-item-main">
                             <i class="fa-solid fa-folder-open"></i>
                             <span>전체 폴더관리</span>
-                        </div>
-                    </button>
-
-                    <div class="left-menu-divider"></div>
-
-                    <button type="button" class="left-menu-item" id="btn-read-memo">
-                        <div class="left-menu-item-main">
-                            <i class="fa-solid fa-volume-high"></i>
-                            <span class="btn-text">음성 재생</span>
-                        </div>
-                    </button>
-
-                    <button type="button" class="left-menu-item" onclick="closeLeftNoteMenu(); closeAllPanelsMobile(); handlePrint();">
-                        <div class="left-menu-item-main">
-                            <i class="fa-solid fa-print"></i>
-                            <span>인쇄하기</span>
                         </div>
                     </button>
 
@@ -377,32 +361,43 @@
 
         <div class="util-section util-note-section">
             <div class="util-title">노트 관리</div>
-            <button type="button" class="util-btn util-note-move-card" id="right-note-move-btn" onclick="openCurrentNoteMoveModal()" title="현재 노트의 소속 폴더 확인 및 이동">
-                <span class="util-btn-left util-note-move-left">
-                    <i class="fa-solid fa-folder-tree"></i>
-                    <span class="util-note-move-texts">
+            <div class="util-note-list">
+                <button type="button" class="util-btn util-btn-note" id="right-note-move-btn" onclick="openCurrentNoteMoveModal()" title="현재 노트의 소속 폴더 확인 및 이동">
+                    <span class="util-btn-left util-note-move-inline">
+                        <i class="fa-solid fa-folder-tree"></i>
                         <span class="btn-text">폴더 이동</span>
-                        <span id="right-note-current-path" class="util-note-path">위치: 임시 폴더</span>
+                        <span id="right-note-current-path" class="util-note-path-inline">임시 폴더</span>
                     </span>
-                </span>
-                <i class="fa-solid fa-arrow-right-arrow-left util-note-move-arrow" aria-hidden="true"></i>
-            </button>
-            <div class="util-note-grid">
-                <button type="button" class="util-btn util-note-card" id="right-note-pin-btn" onclick="toggleCurrentNotePinFromRightPane()">
-                    <i class="fa-solid fa-thumbtack"></i>
-                    <span class="btn-text" id="right-note-pin-label">상단 고정</span>
                 </button>
-                <button type="button" class="util-btn util-note-card" id="right-note-copy-btn" onclick="copyCurrentNoteContentFromRightPane()">
-                    <i class="fa-regular fa-copy"></i>
-                    <span class="btn-text">본문 복사</span>
+                <button type="button" class="util-btn util-btn-note" id="right-note-pin-btn" onclick="toggleCurrentNotePinFromRightPane()">
+                    <span class="util-btn-left">
+                        <i class="fa-solid fa-thumbtack"></i>
+                        <span class="btn-text" id="right-note-pin-label">상단 고정</span>
+                    </span>
                 </button>
-                <button type="button" class="util-btn util-note-card" id="right-note-dup-btn" onclick="duplicateCurrentNoteFromRightPane()">
-                    <i class="fa-regular fa-clone"></i>
-                    <span class="btn-text">복제</span>
+                <button type="button" class="util-btn util-btn-note" id="right-note-copy-btn" onclick="copyCurrentNoteContentFromRightPane()">
+                    <span class="util-btn-left">
+                        <i class="fa-regular fa-copy"></i>
+                        <span class="btn-text">노트 내용 복사</span>
+                    </span>
                 </button>
-                <button type="button" class="util-btn util-note-card util-btn-danger-soft" id="right-note-del-btn" onclick="deleteCurrentNoteFromRightPane()">
-                    <i class="fa-regular fa-trash-can"></i>
-                    <span class="btn-text">삭제</span>
+                <button type="button" class="util-btn util-btn-note util-btn-danger-soft" id="right-note-del-btn" onclick="deleteCurrentNoteFromRightPane()">
+                    <span class="util-btn-left">
+                        <i class="fa-regular fa-trash-can"></i>
+                        <span class="btn-text">현재 노트 삭제</span>
+                    </span>
+                </button>
+                <button type="button" class="util-btn util-btn-note" id="btn-read-memo">
+                    <span class="util-btn-left">
+                        <i class="fa-solid fa-volume-high"></i>
+                        <span class="btn-text">음성 재생</span>
+                    </span>
+                </button>
+                <button type="button" class="util-btn util-btn-note" id="right-note-print-btn" onclick="printCurrentNoteFromRightPane()">
+                    <span class="util-btn-left">
+                        <i class="fa-solid fa-print"></i>
+                        <span class="btn-text">인쇄하기</span>
+                    </span>
                 </button>
             </div>
         </div>
@@ -1364,20 +1359,20 @@
         </div>
     </div>
 
-    <script src="js/globals.js?v=1.9.7"></script>
-    <script src="js/db.js?v=1.9.7"></script>
-    <script src="js/ui.js?v=1.9.7"></script>
-    <script src="js/editor.js?v=1.9.7"></script>
-    <script src="js/file_manager.js?v=1.9.7"></script>
-    <script src="js/io.js?v=1.9.7"></script>
-    <script src="js/auth.js?v=1.9.7"></script>
-    <script src="js/zen_bridge.js?v=1.9.7"></script>
+    <script src="js/globals.js?v=1.9.8"></script>
+    <script src="js/db.js?v=1.9.8"></script>
+    <script src="js/ui.js?v=1.9.8"></script>
+    <script src="js/editor.js?v=1.9.8"></script>
+    <script src="js/file_manager.js?v=1.9.8"></script>
+    <script src="js/io.js?v=1.9.8"></script>
+    <script src="js/auth.js?v=1.9.8"></script>
+    <script src="js/zen_bridge.js?v=1.9.8"></script>
 
     <script>
         window.addEventListener('load', () => {
             console.log("=========================================");
             console.log("[ZenNotes] 앱 로딩 완료!");
-            console.log("[ZenNotes] 현재 버전: V1.9.7");
+            console.log("[ZenNotes] 현재 버전: V1.9.8");
             console.log("=========================================");
         });
     </script>

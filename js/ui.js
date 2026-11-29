@@ -275,16 +275,20 @@ window.addEventListener("resize", () => {
 
 document.getElementById("btn-read-memo").addEventListener("click", function () {
   closeLeftNoteMenu();
-  closeAllPanelsMobile();
+  if (window.innerWidth <= 768) {
+    closeAllPanelsMobile();
+  }
   const synth = window.speechSynthesis;
+  const btnEl = this;
   const btnIcon = this.querySelector("i");
   const btnText = this.querySelector(".btn-text");
 
   if (isReading || synth.speaking) {
     synth.cancel();
     isReading = false;
-    btnIcon.className = "fa-solid fa-volume-high";
-    btnText.innerText = "음성 재생";
+    btnEl.classList.remove("is-speaking");
+    if (btnIcon) btnIcon.className = "fa-solid fa-volume-high";
+    if (btnText) btnText.innerText = "음성 재생";
     return;
   }
 
@@ -299,22 +303,25 @@ document.getElementById("btn-read-memo").addEventListener("click", function () {
 
   utterance.onend = function () {
     isReading = false;
-    btnIcon.className = "fa-solid fa-volume-high";
-    btnText.innerText = "음성 재생";
+    btnEl.classList.remove("is-speaking");
+    if (btnIcon) btnIcon.className = "fa-solid fa-volume-high";
+    if (btnText) btnText.innerText = "음성 재생";
   };
 
   utterance.onerror = function () {
     console.warn(">>> 음성 읽기 중단");
     isReading = false;
-    btnIcon.className = "fa-solid fa-volume-high";
-    btnText.innerText = "음성 재생";
+    btnEl.classList.remove("is-speaking");
+    if (btnIcon) btnIcon.className = "fa-solid fa-volume-high";
+    if (btnText) btnText.innerText = "음성 재생";
   };
 
   synth.cancel();
   synth.speak(utterance);
   isReading = true;
-  btnIcon.className = "fa-solid fa-stop";
-  btnText.innerText = "읽기 중지";
+  btnEl.classList.add("is-speaking");
+  if (btnIcon) btnIcon.className = "fa-solid fa-stop";
+  if (btnText) btnText.innerText = "읽기 중지";
 });
 
 // ============================================================================
@@ -2167,13 +2174,13 @@ function updateLeftMenuCurrentFolderPath() {
     if (curMemo) {
       const info = buildPathInfo(curMemo.parentId);
       if (legacyPathEl) legacyPathEl.innerText = `위치: ${info.full}`;
-      if (rightPathEl) rightPathEl.innerText = `위치: ${info.short}`;
+      if (rightPathEl) rightPathEl.innerText = info.short;
       if (pinBtn && pinLabel) {
         const isPinned = !!curMemo.pinnedAt;
         pinBtn.classList.toggle("is-pinned", isPinned);
         pinBtn.classList.toggle("is-disabled", info.isUnderSecurity);
         pinBtn.dataset.underSecurity = info.isUnderSecurity ? "true" : "false";
-        pinLabel.textContent = isPinned ? "고정 해제" : "상단 고정";
+        pinLabel.textContent = isPinned ? "상단 고정 해제" : "상단 고정";
       }
       return;
     }
@@ -2182,7 +2189,7 @@ function updateLeftMenuCurrentFolderPath() {
       targetNewMemoFolderId !== null ? targetNewMemoFolderId : globalDesktopFolderId;
     const fallbackInfo = buildPathInfo(fallbackFolderId);
     if (legacyPathEl) legacyPathEl.innerText = `위치: ${fallbackInfo.full}`;
-    if (rightPathEl) rightPathEl.innerText = `위치: ${fallbackInfo.short}`;
+    if (rightPathEl) rightPathEl.innerText = fallbackInfo.short;
     if (pinBtn && pinLabel) {
       pinBtn.classList.remove("is-pinned");
       pinBtn.classList.toggle("is-disabled", fallbackInfo.isUnderSecurity);
@@ -2247,20 +2254,20 @@ async function copyCurrentNoteContentFromRightPane() {
   }
 }
 
-function duplicateCurrentNoteFromRightPane() {
-  if (typeof forceSaveImmediate === "function") forceSaveImmediate();
-  setTimeout(() => {
-    if (!currentMemoId) {
-      showToast("먼저 노트를 작성해 주세요.");
-      return;
-    }
+function printCurrentNoteFromRightPane() {
+  if (window.innerWidth <= 768) {
     closeAllPanelsMobile();
-    if (typeof duplicateNoteFromSidebar === "function") {
-      duplicateNoteFromSidebar(currentMemoId);
+  } else {
+    const rp = document.getElementById("col-right");
+    if (rp && !rp.classList.contains("is-closed") && typeof toggleRightPane === "function") {
+      toggleRightPane();
     }
-    showToast("현재 노트를 복제했습니다.");
-  }, 30);
+  }
+  if (typeof handlePrint === "function") {
+    handlePrint();
+  }
 }
+window.printCurrentNoteFromRightPane = printCurrentNoteFromRightPane;
 
 function deleteCurrentNoteFromRightPane() {
   if (!currentMemoId) {

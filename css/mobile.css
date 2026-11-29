@@ -801,8 +801,9 @@
         padding-top: 10px !important;
     }
 
+    .util-btn.util-btn-note,
     .util-btn.util-btn-export {
-        padding: 7.5px 10px !important;
+        padding: 7px 10px !important;
     }
 
     /* =========================================

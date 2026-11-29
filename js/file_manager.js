@@ -1797,10 +1797,15 @@ function cancelFmMultiSelect(fromPopstate = false) {
   }
 }
 
+let moveModalExpandedIds = new Set();
+let moveModalExpandInitialized = false;
+
 // 단일 항목 이동 (기존 팝업에서 호출)
 function openMoveModal(id) {
   movingItemIds = [id];
   selectedDestId = undefined;
+  moveModalExpandedIds.clear();
+  moveModalExpandInitialized = false;
 
   const itemMenu = document.getElementById("fm-item-menu");
   const globalMenu = document.getElementById("fm-global-menu");
@@ -1823,6 +1828,8 @@ function openFmBatchMoveModal() {
   }
   movingItemIds = Array.from(fmSelectedItems); // 선택된 놈들을 싹 다 배열로!
   selectedDestId = undefined;
+  moveModalExpandedIds.clear();
+  moveModalExpandInitialized = false;
   history.pushState({ mode: "modal" }, ""); // 👈 추가: 다중선택 위에 모달이 뜨므로 방어막 1장 추가!
   document.getElementById("fm-move-modal").style.display = "flex";
   renderDestFolders();
@@ -1898,6 +1905,8 @@ function closeMoveModal(fromPopstate = false) {
   document.getElementById("fm-move-modal").style.display = "none";
   movingItemIds = [];
   selectedDestId = undefined;
+  moveModalExpandedIds.clear();
+  moveModalExpandInitialized = false;
 
   // 모달이 닫힐 때 유령 방어막 청소
   if (!fromPopstate) {
@@ -1906,10 +1915,9 @@ function closeMoveModal(fromPopstate = false) {
   }
 }
 
-function renderDestFolders(scrollToFolderId = undefined) {
+function renderDestFolders(scrollToFolderId = undefined, preserveExpansion = false) {
   const container = document.getElementById("fm-dest-list");
-  container.innerHTML =
-    '<div style="padding:8px 10px 10px; font-size:12px; color:var(--text-muted); line-height:1.4;">이동할 위치를 선택하세요 <span style="opacity:0.8;">(폴더 선택 후 <b>+ 새 폴더</b> 클릭 시 하위 폴더로 생성)</span></div>';
+  container.innerHTML = "";
 
   const tx = db.transaction(["memos"], "readonly");
   tx.objectStore("memos").getAll().onsuccess = (e) => {
@@ -1952,7 +1960,7 @@ function renderDestFolders(scrollToFolderId = undefined) {
       return true;
     }
 
-    // 🎯 3. 유효한 일반 하위 폴더들을 부모 ID 기준으로 그룹핑 (트리 계층 구조 렌더링용)
+    // 🎯 3. 유효한 일반 하위 폴더들을 부모 ID 기준으로 그룹핑 (접이식 트리 계층 구조 렌더링용)
     const childrenByParent = new Map();
     allData.forEach((m) => {
       if (
@@ -1973,7 +1981,42 @@ function renderDestFolders(scrollToFolderId = undefined) {
       list.sort((a, b) => (a.title || "").localeCompare(b.title || ""));
     });
 
-    // 재귀적으로 자식 폴더 트리를 추가하는 헬퍼
+    function expandAncestorChain(targetId) {
+      if (targetId === null || targetId === undefined) return;
+      let curr = folderMap.get(targetId);
+      let pId = curr ? curr.parentId : null;
+      const seen = new Set();
+      while (pId !== null && pId !== undefined && !seen.has(pId)) {
+        seen.add(pId);
+        moveModalExpandedIds.add(pId);
+        const pf = folderMap.get(pId);
+        pId = pf ? pf.parentId : null;
+      }
+    }
+
+    if (!moveModalExpandInitialized && !preserveExpansion) {
+      moveModalExpandInitialized = true;
+      moveModalExpandedIds.clear();
+      expandAncestorChain(currentOriginFolderId);
+    }
+
+    if (scrollToFolderId !== undefined && scrollToFolderId !== null) {
+      expandAncestorChain(scrollToFolderId);
+    }
+
+    // 펼칠 수 있는(하위 폴더를 가진) 모든 유효 폴더 ID 수집
+    const expandableIds = new Set();
+    childrenByParent.forEach((list, pid) => {
+      if (pid !== null && pid !== undefined && list.length > 0 && isValidDestination(pid)) {
+        expandableIds.add(pid);
+      }
+    });
+
+    function hasValidChildren(folderId) {
+      return (childrenByParent.get(folderId) || []).length > 0;
+    }
+
+    // 재귀적으로 자식 폴더 트리를 추가하는 헬퍼 (펼쳐진 부모만 하위 렌더링)
     function appendSubtree(parentId, depth) {
       const children = childrenByParent.get(parentId) || [];
       children.forEach((child) => {
@@ -1981,6 +2024,8 @@ function renderDestFolders(scrollToFolderId = undefined) {
           currentOriginFolderId !== undefined &&
           child.id === currentOriginFolderId &&
           !isCurrentInTrash;
+        const childHasKids = hasValidChildren(child.id);
+        const isExpanded = moveModalExpandedIds.has(child.id);
         container.appendChild(
           createDestItem(
             child.id,
@@ -1989,75 +2034,78 @@ function renderDestFolders(scrollToFolderId = undefined) {
             "var(--text-main)",
             depth,
             isCurrentLoc,
+            { hasChildren: childHasKids, isExpanded },
           ),
         );
-        appendSubtree(child.id, depth + 1);
+        if (childHasKids && isExpanded) {
+          appendSubtree(child.id, depth + 1);
+        }
       });
     }
 
-    // 🎯 4. 가상 드라이브 루트 -> 공문 분석 -> 쪽지 분석 -> 문서 분석 -> 임시 폴더 + 사용자 폴더 -> 구분선 -> 보안 폴더
+    // 🎯 4. 가상 드라이브 루트(모두 펼치기/접기) -> 1단계 기본/사용자 폴더(기본 접힘) -> 구분선 -> 보안 폴더
     const driveTitle = getFmDriveRootTitle();
     if (isValidDestination(null)) {
       const isDriveCurrent =
         currentOriginFolderId !== undefined &&
         currentOriginFolderId === null &&
         !isCurrentInTrash;
+      const allExpanded =
+        expandableIds.size > 0 &&
+        Array.from(expandableIds).every((eid) => moveModalExpandedIds.has(eid));
       container.appendChild(
-        createDestItem(null, driveTitle, "fa-hard-drive", "var(--accent)", 0, isDriveCurrent),
+        createDestItem(null, driveTitle, "fa-hard-drive", "var(--accent)", 0, isDriveCurrent, {
+          isDriveRoot: true,
+          hasAnyExpandable: expandableIds.size > 0,
+          allExpanded,
+          onToggleAll: () => {
+            if (allExpanded) {
+              moveModalExpandedIds.clear();
+            } else {
+              expandableIds.forEach((eid) => moveModalExpandedIds.add(eid));
+            }
+            renderDestFolders(undefined, true);
+          },
+        }),
       );
     }
 
-    if (typeof globalBhOfficialFolderId !== "undefined" && globalBhOfficialFolderId !== null && isValidDestination(globalBhOfficialFolderId)) {
-      const isCur = currentOriginFolderId !== undefined && globalBhOfficialFolderId === currentOriginFolderId && !isCurrentInTrash;
+    function appendTopLevelFolder(folderId, label, iconClass, iconColor, depth = 1) {
+      if (folderId === null || folderId === undefined || !isValidDestination(folderId)) return;
+      const isCur = currentOriginFolderId !== undefined && folderId === currentOriginFolderId && !isCurrentInTrash;
+      const hasKids = hasValidChildren(folderId);
+      const isExpanded = moveModalExpandedIds.has(folderId);
       container.appendChild(
-        createDestItem(globalBhOfficialFolderId, "공문 분석", "fa-file-signature", "#6d73c4", 1, isCur),
+        createDestItem(folderId, label, iconClass, iconColor, depth, isCur, {
+          hasChildren: hasKids,
+          isExpanded,
+        }),
       );
-      appendSubtree(globalBhOfficialFolderId, 2);
+      if (hasKids && isExpanded) {
+        appendSubtree(folderId, depth + 1);
+      }
     }
 
-    if (typeof globalBhMemoFolderId !== "undefined" && globalBhMemoFolderId !== null && isValidDestination(globalBhMemoFolderId)) {
-      const isCur = currentOriginFolderId !== undefined && globalBhMemoFolderId === currentOriginFolderId && !isCurrentInTrash;
-      container.appendChild(
-        createDestItem(globalBhMemoFolderId, "쪽지 분석", "fa-paper-plane", "#3b8db8", 1, isCur),
-      );
-      appendSubtree(globalBhMemoFolderId, 2);
+    if (typeof globalBhOfficialFolderId !== "undefined") {
+      appendTopLevelFolder(globalBhOfficialFolderId, "공문 분석", "fa-file-signature", "#6d73c4", 1);
     }
-
-    if (typeof globalBhDocFolderId !== "undefined" && globalBhDocFolderId !== null && isValidDestination(globalBhDocFolderId)) {
-      const isCur = currentOriginFolderId !== undefined && globalBhDocFolderId === currentOriginFolderId && !isCurrentInTrash;
-      container.appendChild(
-        createDestItem(globalBhDocFolderId, "문서 분석", "fa-file-lines", "#3d9678", 1, isCur),
-      );
-      appendSubtree(globalBhDocFolderId, 2);
+    if (typeof globalBhMemoFolderId !== "undefined") {
+      appendTopLevelFolder(globalBhMemoFolderId, "쪽지 분석", "fa-paper-plane", "#3b8db8", 1);
     }
-
-    if (globalDesktopFolderId !== null && isValidDestination(globalDesktopFolderId)) {
-      const isDesktopCurrent =
-        currentOriginFolderId !== undefined &&
-        globalDesktopFolderId === currentOriginFolderId &&
-        !isCurrentInTrash;
-      container.appendChild(
-        createDestItem(globalDesktopFolderId, "임시 폴더", "fa-inbox", "var(--accent)", 1, isDesktopCurrent),
-      );
-      appendSubtree(globalDesktopFolderId, 2);
+    if (typeof globalBhDocFolderId !== "undefined") {
+      appendTopLevelFolder(globalBhDocFolderId, "문서 분석", "fa-file-lines", "#3d9678", 1);
     }
+    appendTopLevelFolder(globalDesktopFolderId, "임시 폴더", "fa-inbox", "var(--accent)", 1);
 
     appendSubtree(null, 1);
 
     if (globalSecurityFolderId !== null && isValidDestination(globalSecurityFolderId)) {
       container.appendChild(document.createElement("hr")).style.cssText =
         "margin:8px 0; border:none; border-top:1px solid var(--border);";
-      const isSecCurrent =
-        currentOriginFolderId !== undefined &&
-        globalSecurityFolderId === currentOriginFolderId &&
-        !isCurrentInTrash;
-      container.appendChild(
-        createDestItem(globalSecurityFolderId, "보안 폴더", "fa-lock", "#c68a2b", 0, isSecCurrent),
-      );
-      appendSubtree(globalSecurityFolderId, 1);
+      appendTopLevelFolder(globalSecurityFolderId, "보안 폴더", "fa-lock", "#c68a2b", 0);
     }
 
-    // 만약 부모가 특이한 경우(위 트리에 포함되지 않은 고아성 유효 폴더)가 있다면 누락 없이 출력
+    // 만약 부모가 특이한 경우(현재 펼침 상태 밖 고아 폴더) 누락 방지: 실제 부모가 존재하지 않는 고아만 루트에 노출
     const renderedIds = new Set(
       Array.from(container.querySelectorAll(".fm-dest-item")).map((el) =>
         el.dataset.folderId === "null" ? null : Number(el.dataset.folderId),
@@ -2070,15 +2118,26 @@ function renderDestFolders(scrollToFolderId = undefined) {
         !m.isDeleted &&
         !m.isPermanentlyDeleted &&
         isValidDestination(m.id) &&
-        !renderedIds.has(m.id)
+        !renderedIds.has(m.id) &&
+        m.parentId !== null &&
+        m.parentId !== undefined &&
+        !folderMap.has(m.parentId)
       ) {
         const isCurrentLoc =
           currentOriginFolderId !== undefined &&
           m.id === currentOriginFolderId &&
           !isCurrentInTrash;
+        const hasKids = hasValidChildren(m.id);
+        const isExpanded = moveModalExpandedIds.has(m.id);
         container.appendChild(
-          createDestItem(m.id, m.title, "fa-folder", "var(--text-main)", 0, isCurrentLoc),
+          createDestItem(m.id, m.title, "fa-folder", "var(--text-main)", 0, isCurrentLoc, {
+            hasChildren: hasKids,
+            isExpanded,
+          }),
         );
+        if (hasKids && isExpanded) {
+          appendSubtree(m.id, 1);
+        }
       }
     });
 
@@ -2094,23 +2153,84 @@ function renderDestFolders(scrollToFolderId = undefined) {
   };
 }
 
-// 🎯 6. 아이콘 색상, 트리 들여쓰기(depth), 현재 위치 배지 적용
-function createDestItem(id, title, icon, colorStyle, depth = 0, isCurrentLoc = false) {
+// 🎯 6. 아이콘 색상, 접이식 화살표·들여쓰기, 현재 위치 배지 적용
+function createDestItem(id, title, icon, colorStyle, depth = 0, isCurrentLoc = false, opts = {}) {
+  const {
+    isDriveRoot = false,
+    hasChildren = false,
+    isExpanded = false,
+    hasAnyExpandable = false,
+    allExpanded = false,
+    onToggleAll = null,
+  } = opts;
+
   const div = document.createElement("div");
-  div.className = `fm-dest-item ${selectedDestId === id ? "active" : ""}`;
+  div.className = `fm-dest-item ${isDriveRoot ? "is-drive-root" : ""} ${selectedDestId === id ? "active" : ""}`;
   div.dataset.folderId = id === null ? "null" : String(id);
   div.dataset.isCurrentLoc = isCurrentLoc ? "true" : "false";
 
-  const indentPx = 14 + Math.min(depth, 6) * 18;
+  const effectiveDepth = isDriveRoot ? 0 : Math.max(0, depth);
+  const indentPx = effectiveDepth <= 1 ? (isDriveRoot ? 10 : 12) : 12 + Math.min(effectiveDepth - 1, 6) * 18;
   div.style.paddingLeft = `${indentPx}px`;
 
-  const branchHtml =
-    depth > 0 ? `<span class="fm-dest-tree-branch">└</span>` : "";
-  const badgeHtml = isCurrentLoc
-    ? `<span class="fm-dest-current-badge">현재 위치</span>`
-    : "";
+  if (!isDriveRoot) {
+    if (hasChildren) {
+      const chevBtn = document.createElement("button");
+      chevBtn.type = "button";
+      chevBtn.className = "fm-dest-chevron-btn";
+      chevBtn.title = isExpanded ? "폴더 접기" : "폴더 펼치기";
+      chevBtn.setAttribute("aria-label", isExpanded ? "폴더 접기" : "폴더 펼치기");
+      chevBtn.innerHTML = `<i class="fa-solid fa-chevron-${isExpanded ? "down" : "right"}"></i>`;
+      chevBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        if (moveModalExpandedIds.has(id)) {
+          moveModalExpandedIds.delete(id);
+        } else {
+          moveModalExpandedIds.add(id);
+        }
+        renderDestFolders(undefined, true);
+      };
+      div.appendChild(chevBtn);
+    } else {
+      const spacer = document.createElement("span");
+      spacer.className = "fm-dest-chevron-spacer";
+      spacer.setAttribute("aria-hidden", "true");
+      div.appendChild(spacer);
+    }
+  }
 
-  div.innerHTML = `${branchHtml}<i class="fa-solid ${icon}" style="color: ${colorStyle}; width: 20px; text-align: center; flex-shrink: 0;"></i> <span style="line-height: 1.4; word-break: break-all;">${title}</span>${badgeHtml}`;
+  const iconEl = document.createElement("i");
+  iconEl.className = `fa-solid ${icon}`;
+  iconEl.style.cssText = `color: ${colorStyle}; width: 18px; text-align: center; flex-shrink: 0;`;
+  div.appendChild(iconEl);
+
+  const labelEl = document.createElement("span");
+  labelEl.style.cssText = "line-height: 1.4; word-break: break-all;";
+  labelEl.textContent = title || "";
+  div.appendChild(labelEl);
+
+  if (isCurrentLoc) {
+    const badgeEl = document.createElement("span");
+    badgeEl.className = "fm-dest-current-badge";
+    badgeEl.textContent = "현재 위치";
+    div.appendChild(badgeEl);
+  }
+
+  if (isDriveRoot && hasAnyExpandable && typeof onToggleAll === "function") {
+    const toggleAllBtn = document.createElement("button");
+    toggleAllBtn.type = "button";
+    toggleAllBtn.className = "fm-dest-toggle-all-btn";
+    toggleAllBtn.title = allExpanded ? "모든 폴더 접기" : "모든 폴더 펼치기";
+    toggleAllBtn.innerHTML = allExpanded
+      ? '<i class="fa-solid fa-angles-up"></i><span>모두 접기</span>'
+      : '<i class="fa-solid fa-angles-down"></i><span>모두 펼치기</span>';
+    toggleAllBtn.onclick = (ev) => {
+      ev.stopPropagation();
+      onToggleAll();
+    };
+    div.appendChild(toggleAllBtn);
+  }
+
   div.onclick = () => {
     selectedDestId = id;
     document
@@ -3471,6 +3591,8 @@ function openMoveModalForIds(ids) {
   if (targetIds.length === 0) return;
   movingItemIds = targetIds;
   selectedDestId = undefined;
+  moveModalExpandedIds.clear();
+  moveModalExpandInitialized = false;
 
   const itemMenu = document.getElementById("fm-item-menu");
   const globalMenu = document.getElementById("fm-global-menu");
