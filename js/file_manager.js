@@ -3217,7 +3217,11 @@ async function deleteItemsToTrashWithUndo(itemIds) {
 async function deleteSidebarFolderWithConfirm(folderId) {
   guardSecurityCrudAutoLock(1000);
   closeSidebarContextMenu();
-  const cache = window.__zenFmTreeDataCache || window.__zenTreeDataCache;
+  const fmPane = document.getElementById("file-manager-pane");
+  const isFmOpen = fmPane && fmPane.style.display === "flex";
+  const cache = isFmOpen
+    ? (window.__zenFmTreeDataCache || window.__zenTreeDataCache)
+    : (window.__zenTreeDataCache || window.__zenFmTreeDataCache);
   const folder = cache ? cache.folderMap.get(folderId) : null;
   const folderTitle = folder ? (folder.title || "폴더") : "폴더";
   const childCount = cache ? cache.countActiveDescendants(folderId) : 0;

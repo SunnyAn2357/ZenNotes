@@ -2376,7 +2376,6 @@ window.removeRecentNote = removeRecentNote;
 window.updateLeftMenuCurrentFolderPath = updateLeftMenuCurrentFolderPath;
 window.toggleCurrentNotePinFromRightPane = toggleCurrentNotePinFromRightPane;
 window.copyCurrentNoteContentFromRightPane = copyCurrentNoteContentFromRightPane;
-window.duplicateCurrentNoteFromRightPane = duplicateCurrentNoteFromRightPane;
 window.deleteCurrentNoteFromRightPane = deleteCurrentNoteFromRightPane;
 
 // ============================================================================
