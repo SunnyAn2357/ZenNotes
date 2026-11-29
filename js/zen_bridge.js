@@ -905,12 +905,8 @@
         const pickerEl = document.getElementById(pickerId);
         if (!pickerEl) return;
 
-        let isoVal = textEl ? parseKoreanScheduleDateToIso(textEl.value) : "";
-        if (!isoVal) {
-            const now = new Date();
-            isoVal = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
-        }
-        pickerEl.value = isoVal;
+        const isoVal = textEl ? parseKoreanScheduleDateToIso(textEl.value) : "";
+        pickerEl.value = isoVal || "";
 
         try {
             if (typeof pickerEl.showPicker === "function") {
@@ -928,10 +924,14 @@
     function applyNativeScheduleDatePicker(textInputId, pickerEl) {
         if (!pickerEl) return;
         const isoVal = String(pickerEl.value || "").trim();
-        if (!isoVal) return;
-
         const textEl = document.getElementById(textInputId);
         if (!textEl) return;
+
+        if (!isoVal) {
+            textEl.value = "";
+            textEl._prevDateVal = "";
+            return;
+        }
 
         const formatted = formatIsoToKoreanScheduleDate(isoVal);
         textEl.value = formatted;
@@ -1301,13 +1301,31 @@
             const incomingTasks = Array.isArray(ddayPayload && ddayPayload.tasks) ? ddayPayload.tasks : [];
             if (incomingTasks.length === 0) return false;
 
+            const ensureMyTodoStores = (idb) => {
+                if (!idb.objectStoreNames.contains("kv")) idb.createObjectStore("kv", { keyPath: "key" });
+                if (!idb.objectStoreNames.contains("handles")) idb.createObjectStore("handles", { keyPath: "key" });
+            };
+
+            const unwrapIdbKvValue = (raw) => {
+                if (raw && typeof raw === "object" && Object.prototype.hasOwnProperty.call(raw, "value")) {
+                    return raw.value;
+                }
+                return raw;
+            };
+
+            const putIdbKv = (store, key, val) => {
+                if (store.keyPath === "key") {
+                    store.put({ key: String(key), value: String(val) });
+                } else {
+                    store.put(String(val), String(key));
+                }
+            };
+
             const readIdbKv = (keys) => new Promise((resolve) => {
                 try {
                     const req = indexedDB.open("MyTodoDB_V1", 1);
                     req.onupgradeneeded = (e) => {
-                        const idb = e.target.result;
-                        if (!idb.objectStoreNames.contains("kv")) idb.createObjectStore("kv");
-                        if (!idb.objectStoreNames.contains("handles")) idb.createObjectStore("handles");
+                        ensureMyTodoStores(e.target.result);
                     };
                     req.onsuccess = (e) => {
                         try {
@@ -1328,7 +1346,7 @@
                                 try {
                                     const g = store.get(k);
                                     g.onsuccess = () => {
-                                        out[k] = g.result;
+                                        out[k] = unwrapIdbKvValue(g.result);
                                         if (--pending === 0) resolve(out);
                                     };
                                     g.onerror = () => {
@@ -1416,9 +1434,7 @@
                 try {
                     const req = indexedDB.open("MyTodoDB_V1", 1);
                     req.onupgradeneeded = (e) => {
-                        const idb = e.target.result;
-                        if (!idb.objectStoreNames.contains("kv")) idb.createObjectStore("kv");
-                        if (!idb.objectStoreNames.contains("handles")) idb.createObjectStore("handles");
+                        ensureMyTodoStores(e.target.result);
                     };
                     req.onsuccess = (e) => {
                         try {
@@ -1429,8 +1445,8 @@
                             }
                             const tx = idb.transaction("kv", "readwrite");
                             const kv = tx.objectStore("kv");
-                            kv.put(serialized, storeKey);
-                            kv.put(nowIso, "todoCalendar.cloudUpdatedAt");
+                            putIdbKv(kv, storeKey, serialized);
+                            putIdbKv(kv, "todoCalendar.cloudUpdatedAt", nowIso);
                             tx.oncomplete = () => resolve(true);
                             tx.onerror = () => resolve(false);
                         } catch {
