@@ -146,14 +146,16 @@ async function loadZenCloudPreferences() {
     const localKey = (localStorage.getItem("zen_myai_api_key") || "").trim();
     const localModel = (localStorage.getItem("zen_myai_selected_model") || "").trim();
     const localPrivacy = (localStorage.getItem("zen_bh_privacy_config_v1") || "").trim();
+    const localCustomInst = (localStorage.getItem("zen_bh_custom_instructions_v1") || "").trim();
     const localUpdated = parseInt(localStorage.getItem("zen_myai_prefs_updated_at") || "0", 10);
 
     if (!snap.exists) {
-      if (localKey || localModel || localPrivacy) {
+      if (localKey || localModel || localPrivacy || localCustomInst) {
         await window.saveZenCloudPreferences({
           myAiApiKey: localKey,
           myAiSelectedModel: localModel,
           privacyConfigJson: localPrivacy,
+          customInstructions: localCustomInst,
         });
       }
       return;
@@ -163,6 +165,7 @@ async function loadZenCloudPreferences() {
     const cloudKey = typeof data.myAiApiKey === "string" ? data.myAiApiKey.trim() : "";
     const cloudModel = typeof data.myAiSelectedModel === "string" ? data.myAiSelectedModel.trim() : "";
     const cloudPrivacy = typeof data.privacyConfigJson === "string" ? data.privacyConfigJson.trim() : "";
+    const cloudCustomInst = typeof data.customInstructions === "string" ? data.customInstructions.trim() : "";
     const cloudUpdated = typeof data.updatedAt === "number" ? data.updatedAt : 0;
 
     let changed = false;
@@ -181,16 +184,21 @@ async function loadZenCloudPreferences() {
         changed = true;
       } catch { }
     }
+    if (cloudCustomInst && (!localCustomInst || cloudUpdated > localUpdated)) {
+      localStorage.setItem("zen_bh_custom_instructions_v1", cloudCustomInst);
+      changed = true;
+    }
     if (changed) {
       localStorage.setItem("zen_myai_prefs_updated_at", String(cloudUpdated || Date.now()));
       if (typeof window.refreshMyAiPrefsFromExternal === "function") {
         window.refreshMyAiPrefsFromExternal();
       }
-    } else if ((localKey && !cloudKey) || (localModel && !cloudModel) || (localPrivacy && !cloudPrivacy)) {
+    } else if ((localKey && !cloudKey) || (localModel && !cloudModel) || (localPrivacy && !cloudPrivacy) || (localCustomInst && !cloudCustomInst)) {
       await window.saveZenCloudPreferences({
         myAiApiKey: localKey || cloudKey,
         myAiSelectedModel: localModel || cloudModel,
         privacyConfigJson: localPrivacy || cloudPrivacy,
+        customInstructions: localCustomInst || cloudCustomInst,
       });
     }
   } catch (e) {

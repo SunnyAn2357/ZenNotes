@@ -453,9 +453,22 @@
     const MYAI_KEY_STORAGE_KEY = "zen_myai_api_key";
     const MYAI_PREFS_TS_KEY = "zen_myai_prefs_updated_at";
     const BH_PRIVACY_STORAGE_KEY = "zen_bh_privacy_config_v1";
+    const BH_CUSTOM_INSTRUCTIONS_KEY = "zen_bh_custom_instructions_v1";
 
     function getSavedMyAiApiKey() {
         return (localStorage.getItem(MYAI_KEY_STORAGE_KEY) || "").trim();
+    }
+
+    function getSavedBhCustomInstructions() {
+        return (localStorage.getItem(BH_CUSTOM_INSTRUCTIONS_KEY) || "").trim();
+    }
+
+    function saveBhCustomInstructionsLocal(val) {
+        const clean = String(val || "").trim();
+        try {
+            localStorage.setItem(BH_CUSTOM_INSTRUCTIONS_KEY, clean);
+        } catch { }
+        return clean;
     }
 
     function getDefaultBhPrivacyConfig() {
@@ -517,6 +530,9 @@
         const privacyVal = partial.privacyConfigJson !== undefined
             ? String(partial.privacyConfigJson || "").trim()
             : JSON.stringify(getSavedBhPrivacyConfig());
+        const customInstVal = partial.customInstructions !== undefined
+            ? String(partial.customInstructions || "").trim()
+            : getSavedBhCustomInstructions();
         try {
             localStorage.setItem(MYAI_PREFS_TS_KEY, String(Date.now()));
         } catch { }
@@ -525,13 +541,15 @@
             callDesktopBridgeRequest("saveUserPrefs", {
                 myAiApiKey: keyVal,
                 myAiSelectedModel: modelVal,
-                privacyConfigJson: privacyVal
+                privacyConfigJson: privacyVal,
+                customInstructions: customInstVal
             }, 5000).catch(() => { });
         } else if (typeof window.saveZenCloudPreferences === "function") {
             window.saveZenCloudPreferences({
                 myAiApiKey: keyVal,
                 myAiSelectedModel: modelVal,
-                privacyConfigJson: privacyVal
+                privacyConfigJson: privacyVal,
+                customInstructions: customInstVal
             });
         }
     }
@@ -544,10 +562,12 @@
             const diskKey = String(res.myAiApiKey || "").trim();
             const diskModel = String(res.myAiSelectedModel || "").trim();
             const diskPrivacy = String(res.privacyConfigJson || "").trim();
+            const diskCustomInst = String(res.customInstructions || "").trim();
             const diskUpdated = Number(res.updatedAt || 0);
             const localKey = getSavedMyAiApiKey();
             const localModel = String(localStorage.getItem(MYAI_MODEL_STORAGE_KEY) || "").trim();
             const localPrivacy = String(localStorage.getItem(BH_PRIVACY_STORAGE_KEY) || "").trim();
+            const localCustomInst = getSavedBhCustomInstructions();
             const localUpdated = parseInt(localStorage.getItem(MYAI_PREFS_TS_KEY) || "0", 10);
 
             let updated = false;
@@ -566,14 +586,19 @@
                     updated = true;
                 } catch { }
             }
+            if (diskCustomInst && (!localCustomInst || diskUpdated > localUpdated)) {
+                saveBhCustomInstructionsLocal(diskCustomInst);
+                updated = true;
+            }
             if (updated) {
                 if (diskUpdated) localStorage.setItem(MYAI_PREFS_TS_KEY, String(diskUpdated));
                 refreshMyAiPrefsFromExternal();
-            } else if ((localKey && !diskKey) || (localModel && !diskModel) || (localPrivacy && !diskPrivacy)) {
+            } else if ((localKey && !diskKey) || (localModel && !diskModel) || (localPrivacy && !diskPrivacy) || (localCustomInst && !diskCustomInst)) {
                 persistMyAiPrefs({
                     myAiApiKey: localKey || diskKey,
                     myAiSelectedModel: localModel || diskModel,
-                    privacyConfigJson: localPrivacy || diskPrivacy
+                    privacyConfigJson: localPrivacy || diskPrivacy,
+                    customInstructions: localCustomInst || diskCustomInst
                 });
             }
         } catch { }
@@ -583,6 +608,7 @@
         syncMyAiApiKeySettingsUI();
         syncBlackHoleModelPickerUI();
         syncBhPrivacySettingsModalUI();
+        syncBhPromptModalUI();
         if (!isBlackHoleDisabledViewport() && getSavedMyAiApiKey()) {
             syncTimelyAiLiveModels(false);
         }
@@ -4163,6 +4189,7 @@
         const selectedModelMeta = getSelectedMyAiModelMeta();
         const conciseReportMode = !!(options && options.conciseChecked);
         const customUserPrompt = String((options && options.userPromptText) || "").trim();
+        const customInstructions = modeKey === "summary" ? getSavedBhCustomInstructions() : "";
 
         // 1. 문서 본문 텍스트 또는 이미지/스캔 PDF 추출 (다중 이미지·ZIP 내 PDF 포함 최대 20장)
         const extractedInput = preExtracted
@@ -4198,6 +4225,7 @@
 
         let effectiveFileText = rawFileText;
         let effectiveCustomPrompt = customUserPrompt;
+        let effectiveCustomInstructions = customInstructions;
         let privacyTokenMap = null;
         let privacyRestoreInNote = false;
 
@@ -4206,6 +4234,7 @@
                 modeKey,
                 rawFileText,
                 customUserPrompt,
+                customInstructions,
                 hasImages
             });
             if (privRes && privRes.cancelled) {
@@ -4214,6 +4243,9 @@
             if (privRes) {
                 effectiveFileText = privRes.maskedText;
                 effectiveCustomPrompt = privRes.maskedPrompt;
+                effectiveCustomInstructions = privRes.maskedInstructions !== undefined
+                    ? privRes.maskedInstructions
+                    : customInstructions;
                 privacyTokenMap = privRes.tokenMap;
                 privacyRestoreInNote = Boolean(privRes.restoreInNote);
             }
@@ -4282,7 +4314,7 @@
             const systemPrompt = modeKey === "summary"
                 ? (conciseReportMode
                     ? [
-                        "당신은 정확하고 신뢰할 수 있는 대한민국 행정·업무 문서 요약 전문가입니다.",
+                        "당신은 핵심만 추려 A4 1장 보고서로 압축하는 대한민국 행정·업무 문서 요약 전문가입니다.",
                         zeroHallucinationRules,
                         "[작성 규칙 - 개조식·1장 보고서 요약 모드]",
                         "- 전체 분량은 A4 1장에 깔끔히 담길 수 있도록 군더더기 없이 핵심만 압축해 개조식으로 작성하세요.",
@@ -4293,7 +4325,7 @@
                         "- **굵은 강조**와 ==핵심 강조==를 절제 있게 활용해 한눈에 보고 내용이 들어오게 정리하세요."
                     ].join("\n")
                     : [
-                        "당신은 정확하고 신뢰할 수 있는 문서 분석·정리 전문가입니다.",
+                        "당신은 방대한 행정·비즈니스·기술 문서를 정밀 분석하고 구조화해 온 수석 문서 분석가입니다.",
                         zeroHallucinationRules,
                         "[작성 규칙 - 리치 마크다운 문서 분석 모드]",
                         "- 첫 줄에는 반드시 `TITLE: 원문에 기반한 명확한 문서 제목` 형식으로 작성하세요.",
@@ -4307,7 +4339,9 @@
                         "- 분량 제한 없이 원문의 중요한 맥락과 세부 정보를 충실하게 정리하세요."
                     ].join("\n"))
                 : [
-                    `당신은 대한민국 행정·업무 ${modeKey === "official" ? "공문서" : "쪽지"} 분석 AI입니다.`,
+                    modeKey === "official"
+                        ? "당신은 대한민국 공공기관 공문서 분석 경력 수십 년의 수석 공문서 분석 전문가입니다. 공문의 시행 배경·핵심 지시·기한·제출처·담당 부서·협조 요청을 누구보다 정확하게 읽어내되, 반드시 문서에 명시된 사실만을 근거로 정리하세요(없는 내용 추측·창작 엄금)."
+                        : "당신은 행정기관 내부 쪽지와 업무협조 요청을 수십만 건 분석해 온 쪽지 분석 전문가입니다. 짧은 메시지나 전달 쪽지 속에 담긴 핵심 과제·일정·기한·제출처·담당자를 정교하게 짚어내되, 반드시 원문에 명시된 사실만을 근거로 정리하세요(없는 내용 추측·창작 엄금).",
                     zeroHallucinationRules,
                     memoExtraRules,
                     reportStyleRule,
@@ -4328,6 +4362,9 @@
                 ].filter(Boolean).join("\n");
 
             const userPromptSections = [];
+            if (effectiveCustomInstructions) {
+                userPromptSections.push(`[사용자 맞춤형 요청 사항 (할루시네이션 0% 원칙 범위 내에서 반영)]\n${effectiveCustomInstructions}`);
+            }
             if (effectiveCustomPrompt) {
                 userPromptSections.push(`[사용자 추가 프롬프트 (할루시네이션 0% 원칙 범위 내에서 최우선 반영)]\n${effectiveCustomPrompt}`);
             }
@@ -4848,6 +4885,7 @@
 
     async function buildBlackHolePromptOnlyResult(userPromptText, options = {}) {
         const trimmedPrompt = String(userPromptText || "").trim();
+        const customInstructions = getSavedBhCustomInstructions();
         const selectedModelMeta = getSelectedMyAiModelMeta();
         const conciseReportMode = !!(options && options.conciseChecked);
         const savedApiKey = getSavedMyAiApiKey();
@@ -4865,38 +4903,57 @@
             };
         }
 
-        let effectivePrompt = trimmedPrompt;
+        let effectiveUserPrompt = trimmedPrompt;
+        let effectiveCustomInstructions = customInstructions;
         let privacyTokenMap = null;
         let privacyRestoreInNote = false;
         const privRes = await runBlackHolePrivacyPreprocess({
             modeKey: "summary",
             rawFileText: "",
             customUserPrompt: trimmedPrompt,
+            customInstructions,
             hasImages: false
         });
         if (privRes && privRes.cancelled) {
             return { cancelled: true, modeKey: "summary" };
         }
         if (privRes) {
-            effectivePrompt = privRes.maskedPrompt;
+            effectiveUserPrompt = privRes.maskedPrompt;
+            effectiveCustomInstructions = privRes.maskedInstructions !== undefined
+                ? privRes.maskedInstructions
+                : customInstructions;
             privacyTokenMap = privRes.tokenMap;
             privacyRestoreInNote = Boolean(privRes.restoreInNote);
         }
 
-        const styleInstruction = conciseReportMode
-            ? "- 답변 형식: 개조식(핵심 요점 나열) 위주로 1장 보고서 분량에 맞게 간결하고 구조화하여 작성하세요."
-            : "- 답변 형식: 문서 초안 작성, 설명, 질의응답 등 요청 성격에 맞게 분량 제한 없이 명확하고 충실하게 작성하세요.";
+        const effectivePrompt = effectiveCustomInstructions
+            ? `[사용자 맞춤형 요청 사항 (할루시네이션 0% 원칙 범위 내에서 반영)]\n${effectiveCustomInstructions}\n\n[사용자 질문·요청]\n${effectiveUserPrompt}`
+            : effectiveUserPrompt;
 
-        const systemPrompt = [
-            "당신은 정확하고 신뢰할 수 있는 한국어 업무 문서 작성 및 질의응답 AI입니다.",
-            "사용자가 파일 없이 입력한 프롬프트를 바탕으로 문서 초안 작성, 자료 정리, 질문 답변을 수행하세요.",
-            "- 억지 공문 양식이나 빈 표를 강제하지 말고 요청 목적에 가장 자연스러운 마크다운 구조를 사용하세요.",
-            "- 사실 확인이 불가능하거나 불확실한 최신 수치·법령·근거는 임의로 지어내지 말고, 확인이 필요한 사항은 솔직하게 안내하세요.",
-            styleInstruction,
-            "출력 규칙:",
-            "1. 첫 줄에는 반드시 `TITLE: 답변 내용을 대표하는 간결한 제목` 형식으로 적으세요.",
-            "2. 둘째 줄은 빈 줄로 두고, 셋째 줄부터 깔끔한 마크다운(소제목 ##/###, 글머리 목록, 표, 코드블록 등)으로 본문을 작성하세요."
-        ].join("\n");
+        const systemPrompt = conciseReportMode
+            ? [
+                "당신은 핵심만 추려 A4 1장 보고서로 압축하는 대한민국 행정·업무 문서 작성 및 질의응답 전문가입니다.",
+                "사용자가 입력한 요청을 군더더기 없이 개조식 1장 보고서 분량으로 정확하고 구조화해 작성하세요.",
+                "- 사실 확인이 불가능하거나 불확실한 수치·법령·근거는 임의로 지어내지 말고 확인이 필요한 사항은 명확히 안내하세요.",
+                "출력 규칙:",
+                "1. 첫 줄에는 반드시 `TITLE: 답변 내용을 대표하는 간결한 제목` 형식으로 적으세요.",
+                "2. 둘째 줄은 빈 줄로 두고, 셋째 줄부터 `> 핵심 요지: ...` 인용구, `##` 소제목, 계층형 개조식 목록(`- **항목**: 내용`), 짧은 표(`| 항목 | 내용 |`), `**굵게**`·`==핵심 강조==`를 활용해 1장 분량으로 간결하게 작성하세요."
+            ].join("\n")
+            : [
+                "당신은 수십만 건의 실무 문서 작성·기획·리서치·질의응답을 수행해 온 최고 수준의 한국어 업무 문서 전문가입니다.",
+                "사용자가 별도 파일 없이 입력한 요청을 바탕으로, 그대로 노트에 보관해 바로 업무에 쓸 수 있을 만큼 완성도 높은 문서를 작성하세요.",
+                "- 억지 공문 양식은 피하되, 요청 성격에 맞는 마크다운 요소를 적극 활용하세요:",
+                "  1) 상단 `> ` 인용구로 핵심 요지 또는 결론 먼저 제시",
+                "  2) `##`, `###` 소제목과 체계적인 구분선(`---`)으로 구조화",
+                "  3) 비교·절차·일정·기준·수치는 마크다운 표(`| 구분 | 내용 |`)로 명확하게 시각화",
+                "  4) 명령어·경로·템플릿·예시·코드는 코드블록(``` ... ```) 또는 인라인 코드(`...`)로 깔끔히 격리",
+                "  5) 실행 항목은 `- [ ]` 체크리스트, 핵심 키워드·주의사항은 `**굵게**`·`==핵심 강조==`와 글머리/번호 목록 조합(내용에 맞지 않는 억지 장식은 금지)",
+                "- 사실 확인이 불가능하거나 불확실한 최신 수치·법령·근거는 임의로 지어내지 말고, 확인이 필요한 사항은 솔직하게 안내하세요.",
+                "- 분량 제한 없이 명확하고 충실하게 작성하세요.",
+                "출력 규칙:",
+                "1. 첫 줄에는 반드시 `TITLE: 답변 내용을 대표하는 간결한 제목` 형식으로 적으세요.",
+                "2. 둘째 줄은 빈 줄로 두고, 셋째 줄부터 위 마크다운 요소를 활용해 본문을 작성하세요."
+            ].join("\n");
 
         let autoSwitchedFromPrompt = "";
         const aiResp = await requestTimelyAiCompletion(savedApiKey, selectedModelMeta.id, systemPrompt, effectivePrompt);
@@ -5134,6 +5191,7 @@
         }
 
         const conciseChecked = !!document.getElementById("zen-bh-concise-toggle")?.checked;
+        const oneShotUserPrompt = getPendingBhOneShotPrompt();
         const refYear = Number(payload.referenceYear) > 2000 ? Number(payload.referenceYear) : new Date().getFullYear();
         const extractedTitle = String(payload.extractedTitle || "").trim();
         const cleanWinTitle = String(payload.windowTitle || "온나라 공문")
@@ -5147,6 +5205,7 @@
             const remainWait = Math.max(0, 1600 - elapsed);
             const analysisPromise = buildBlackHoleSummaryResult([], "official", true, {
                 conciseChecked,
+                userPromptText: oneShotUserPrompt,
                 preExtracted: {
                     rawFileText: bodyTextClean.slice(0, 160000),
                     extractedImages: [],
@@ -5162,6 +5221,10 @@
             stopBlackHoleCheerRotation();
             bhSwallowing = false;
             setBlackHoleSendingUi(false);
+        }
+
+        if (summaryResult && !summaryResult.cancelled && !summaryResult.aiErrorNotice) {
+            clearBhOneShotPrompt();
         }
 
         if (bhIsOpen) {
@@ -5224,6 +5287,7 @@
         }
 
         const combinedText = rawParts.join("\n\n").slice(0, 200000);
+        const oneShotUserPrompt = getPendingBhOneShotPrompt();
 
         let summaryResult = null;
         try {
@@ -5231,6 +5295,7 @@
             const remainWait = Math.max(0, 1600 - elapsed);
             const analysisPromise = buildBlackHoleSummaryResult([], "memo", foldChecked, {
                 conciseChecked,
+                userPromptText: oneShotUserPrompt,
                 preExtracted: {
                     rawFileText: combinedText,
                     extractedImages: collectedImages,
@@ -5258,6 +5323,10 @@
             setBlackHoleStatusPillText(BH_DEFAULT_PROMPT);
             if (typeof showToast === "function") showToast("분석을 취소했습니다.");
             return;
+        }
+
+        if (summaryResult && !summaryResult.aiErrorNotice) {
+            clearBhOneShotPrompt();
         }
 
         if (bhIsOpen) {
@@ -5314,10 +5383,12 @@
         }, totalSwallowMs);
 
         const conciseChecked = !!document.getElementById("zen-bh-concise-toggle")?.checked;
+        const oneShotUserPrompt = getPendingBhOneShotPrompt();
         let summaryResult = null;
         try {
             const analysisPromise = buildBlackHoleSummaryResult(list, activeMode, foldChecked, {
-                conciseChecked
+                conciseChecked,
+                userPromptText: oneShotUserPrompt
             });
             const minWaitPromise = new Promise((resolve) => {
                 bhSwallowTimer2 = setTimeout(resolve, minWaitMs);
@@ -5337,20 +5408,24 @@
             return;
         }
 
+        if (summaryResult && !summaryResult.aiErrorNotice) {
+            clearBhOneShotPrompt();
+        }
+
         closeBlackHolePortal();
         await presentAndFinalizeBlackHoleResult(summaryResult, activeMode);
     }
 
     async function submitBlackHolePromptOnly() {
         if (!bhIsOpen || bhSwallowing) return;
-        if (bhCurrentMode !== "summary") {
+        if (isBhPromptAttachMode()) {
             if (typeof showToast === "function") {
-                showToast("문서 없이 프롬프트 전송은 '문서 분석' 탭에서 사용할 수 있습니다.");
+                showToast("하단 '프롬프트 전송' 스위치를 끄면 지금 전송할 수 있습니다.");
             }
             return;
         }
 
-        const promptEl = document.getElementById("zen-bh-user-prompt");
+        const promptEl = document.getElementById("bh-prompt-oneshot-input");
         const userPromptText = (promptEl && promptEl.value ? promptEl.value : "").trim();
         if (!userPromptText) {
             if (typeof showToast === "function") {
@@ -5368,7 +5443,8 @@
             return;
         }
 
-        const pill = document.getElementById("zen-bh-status-pill");
+        closeBlackHolePromptModal();
+
         const modelMeta = getSelectedMyAiModelMeta();
         const conciseChecked = !!document.getElementById("zen-bh-concise-toggle")?.checked;
 
@@ -5421,12 +5497,12 @@
             return;
         }
 
+        if (promptResult && !promptResult.aiErrorNotice) {
+            clearBhOneShotPrompt();
+        }
+
         closeBlackHolePortal();
         openBlackHoleSummaryInNewNote(promptResult);
-
-        if (promptResult && !promptResult.aiErrorNotice && promptEl) {
-            promptEl.value = "";
-        }
 
         if (typeof showToast === "function") {
             if (promptResult && promptResult.aiErrorNotice) {
@@ -5445,19 +5521,13 @@
     }
 
     function triggerBlackHoleFilePick() {
-        if (bhSwallowing) return;
-        const input = document.getElementById("zen-bh-file-input");
-        if (input) {
-            input.value = "";
-            input.click();
-        }
+        // [V1.11.0] 클릭 파일 선택 제거 — 드래그앤드롭 전용
     }
 
     function bindBlackHoleEvents() {
         if (isBlackHoleDisabledViewport()) return;
         bindDesktopBridgeResponseListener();
         const dropZone = document.getElementById("zen-bh-orb-dropzone");
-        const fileInput = document.getElementById("zen-bh-file-input");
         const shell = document.getElementById("zen-blackhole-portal-shell");
         if (shell && !shell._bhOutsideClickBound) {
             shell._bhOutsideClickBound = true;
@@ -5492,18 +5562,11 @@
                 if (files.length > 0) handleBlackHoleDroppedFiles(files);
             });
         }
-        if (fileInput && !fileInput._bhBound) {
-            fileInput._bhBound = true;
-            fileInput.addEventListener("change", (e) => {
-                const files = e.target && e.target.files ? Array.from(e.target.files) : [];
-                if (files.length > 0) handleBlackHoleDroppedFiles(files);
-            });
-        }
-        const promptInput = document.getElementById("zen-bh-user-prompt");
-        if (promptInput && !promptInput._bhKeyBound) {
-            promptInput._bhKeyBound = true;
-            promptInput.addEventListener("keydown", (e) => {
-                if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        const promptOneShotInput = document.getElementById("bh-prompt-oneshot-input");
+        if (promptOneShotInput && !promptOneShotInput._bhKeyBound) {
+            promptOneShotInput._bhKeyBound = true;
+            promptOneShotInput.addEventListener("keydown", (e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !isBhPromptAttachMode()) {
                     e.preventDefault();
                     submitBlackHolePromptOnly();
                 }
@@ -5530,6 +5593,7 @@
         }
         syncBlackHoleModelPickerUI();
         syncBhPrivacySettingsModalUI();
+        syncBhPromptModalUI();
     }
 
     // ========================================================================
@@ -5585,6 +5649,14 @@
             el.setAttribute("aria-pressed", active ? "true" : "false");
             el.disabled = !cfg.detectNer;
         });
+
+        const nerExPerson = document.getElementById("bh-priv-ex-person");
+        const nerExOrg = document.getElementById("bh-priv-ex-org");
+        const nerExLoc = document.getElementById("bh-priv-ex-loc");
+        const nerOn = Boolean(cfg.detectNer);
+        if (nerExPerson) nerExPerson.style.display = (nerOn && cfg.nerPerson) ? "inline-flex" : "none";
+        if (nerExOrg) nerExOrg.style.display = (nerOn && cfg.nerOrg) ? "inline-flex" : "none";
+        if (nerExLoc) nerExLoc.style.display = (nerOn && cfg.nerLoc) ? "inline-flex" : "none";
 
         renderBhPrivacyWordChips(cfg.customWords);
     }
@@ -5735,6 +5807,11 @@
             const next = end < src.length ? src[end] : "";
             return !/\d/.test(prev) && !/\d/.test(next);
         };
+        const isAlphaNumBoundary = (start, end) => {
+            const prev = start > 0 ? src[start - 1] : "";
+            const next = end < src.length ? src[end] : "";
+            return !/[A-Za-z0-9]/.test(prev) && !/[A-Za-z0-9]/.test(next);
+        };
 
         if (cfg.detectStructured && src) {
             // 1. 주민등록번호 / 외국인등록번호
@@ -5774,6 +5851,15 @@
             const emailRe = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
             while ((m = emailRe.exec(src)) !== null) {
                 pushMatch(m.index, m.index + m[0].length, m[0], "이메일", "이메일", "structured");
+            }
+
+            // 5. 대한민국 여권번호 (구형 M/S/G/R/D + 8자리, 신형 M/S/G/R/D + 3자리 + 영문 1자 + 4자리)
+            const passportRe = /[MSGRDmsgrd](?:\d{8}|\d{3}[A-Za-z]\d{4})/g;
+            while ((m = passportRe.exec(src)) !== null) {
+                const start = m.index;
+                const end = start + m[0].length;
+                if (!isAlphaNumBoundary(start, end)) continue;
+                pushMatch(start, end, m[0], "여권번호", "여권번호", "structured");
             }
 
             // 5. 차량번호
@@ -6330,6 +6416,7 @@
         const modeKey = String(opts.modeKey || "summary");
         const rawFileText = String(opts.rawFileText || "");
         const customUserPrompt = String(opts.customUserPrompt || "");
+        const customInstructions = String(opts.customInstructions || "");
         const hasImages = Boolean(opts.hasImages);
 
         if (modeKey === "official") {
@@ -6337,6 +6424,7 @@
                 cancelled: false,
                 maskedText: rawFileText,
                 maskedPrompt: customUserPrompt,
+                maskedInstructions: customInstructions,
                 tokenMap: null,
                 restoreInNote: false
             };
@@ -6348,12 +6436,13 @@
                 cancelled: false,
                 maskedText: rawFileText,
                 maskedPrompt: customUserPrompt,
+                maskedInstructions: customInstructions,
                 tokenMap: null,
                 restoreInNote: false
             };
         }
 
-        const combinedText = [customUserPrompt, rawFileText].filter(Boolean).join("\n");
+        const combinedText = [customInstructions, customUserPrompt, rawFileText].filter(Boolean).join("\n");
         const stage1Hits = detectStructuredPiiAndCustomWords(combinedText, cfg);
         const stage2Hits = await scanLocalNerUnified(combinedText, cfg);
 
@@ -6388,6 +6477,7 @@
                 cancelled: false,
                 maskedText: rawFileText,
                 maskedPrompt: customUserPrompt,
+                maskedInstructions: customInstructions,
                 tokenMap: null,
                 restoreInNote: false
             };
@@ -6459,6 +6549,7 @@
                 cancelled: false,
                 maskedText: rawFileText,
                 maskedPrompt: customUserPrompt,
+                maskedInstructions: customInstructions,
                 tokenMap: null,
                 restoreInNote: false
             };
@@ -6470,6 +6561,7 @@
                 cancelled: false,
                 maskedText: rawFileText,
                 maskedPrompt: customUserPrompt,
+                maskedInstructions: customInstructions,
                 tokenMap: null,
                 restoreInNote: false
             };
@@ -6494,9 +6586,108 @@
             cancelled: false,
             maskedText: applyPrivacyMasking(rawFileText, chosen),
             maskedPrompt: applyPrivacyMasking(customUserPrompt, chosen),
+            maskedInstructions: applyPrivacyMasking(customInstructions, chosen),
             tokenMap,
             restoreInNote: Boolean(cfg.restoreInNote)
         };
+    }
+
+    // ========================================================================
+    // 6-3. 블랙홀 전용 프롬프트 & 맞춤형 요청 사항 입력 모달 [V1.11.0]
+    // ========================================================================
+    let bhCustomInstructionsSaveTimer = null;
+
+    function isBhPromptAttachMode() {
+        const toggleEl = document.getElementById("bh-prompt-attach-toggle");
+        return toggleEl ? Boolean(toggleEl.checked) : true;
+    }
+
+    function updateBhPromptOneShotMeta() {
+        const inputEl = document.getElementById("bh-prompt-oneshot-input");
+        const countEl = document.getElementById("bh-prompt-oneshot-count");
+        const triggerBtn = document.getElementById("zen-bh-prompt-btn");
+        const raw = inputEl && typeof inputEl.value === "string" ? inputEl.value : "";
+        if (countEl) {
+            countEl.textContent = `${raw.length}자`;
+        }
+        if (triggerBtn) {
+            triggerBtn.classList.toggle("is-has-prompt", raw.trim().length > 0 && isBhPromptAttachMode());
+        }
+    }
+
+    function getPendingBhOneShotPrompt() {
+        if (!isBhPromptAttachMode()) return "";
+        const inputEl = document.getElementById("bh-prompt-oneshot-input");
+        return inputEl && typeof inputEl.value === "string" ? inputEl.value.trim() : "";
+    }
+
+    function clearBhOneShotPrompt() {
+        const inputEl = document.getElementById("bh-prompt-oneshot-input");
+        if (inputEl) inputEl.value = "";
+        updateBhPromptOneShotMeta();
+    }
+
+    function handleBhPromptAttachToggleChange() {
+        const attachMode = isBhPromptAttachMode();
+        const sendBtn = document.getElementById("bh-prompt-send-now-btn");
+        const descEl = document.getElementById("bh-prompt-attach-desc");
+        if (sendBtn) sendBtn.disabled = attachMode;
+        if (descEl) {
+            descEl.textContent = attachMode
+                ? "공문·쪽지·문서 분석시 AI에게 함께 전송"
+                : "지금 전송 버튼으로 바로 보냅니다.";
+        }
+        updateBhPromptOneShotMeta();
+    }
+
+    function syncBhPromptModalUI() {
+        const customEl = document.getElementById("bh-prompt-custom-instructions");
+        const saved = getSavedBhCustomInstructions();
+        if (customEl && document.activeElement !== customEl) {
+            customEl.value = saved;
+        }
+        handleBhPromptAttachToggleChange();
+    }
+
+    function openBlackHolePromptModal() {
+        const modal = document.getElementById("bh-prompt-modal");
+        if (!modal) return;
+        closeBlackHoleModelDropdown();
+        syncBhPromptModalUI();
+        modal.style.display = "flex";
+        const oneShotEl = document.getElementById("bh-prompt-oneshot-input");
+        if (oneShotEl) {
+            setTimeout(() => oneShotEl.focus(), 20);
+        }
+    }
+
+    function closeBlackHolePromptModal() {
+        const modal = document.getElementById("bh-prompt-modal");
+        if (modal) modal.style.display = "none";
+    }
+
+    function handleBhOneShotPromptInput() {
+        updateBhPromptOneShotMeta();
+    }
+
+    function handleBhCustomInstructionsInput() {
+        const customEl = document.getElementById("bh-prompt-custom-instructions");
+        const badgeEl = document.getElementById("bh-prompt-saved-badge");
+        const val = customEl ? String(customEl.value || "") : "";
+        const cleaned = saveBhCustomInstructionsLocal(val);
+        if (badgeEl) {
+            badgeEl.textContent = "저장 중...";
+            badgeEl.classList.remove("is-saved-flash");
+        }
+        clearTimeout(bhCustomInstructionsSaveTimer);
+        bhCustomInstructionsSaveTimer = setTimeout(() => {
+            persistMyAiPrefs({ customInstructions: cleaned });
+            if (badgeEl) {
+                badgeEl.textContent = "저장됨";
+                badgeEl.classList.add("is-saved-flash");
+                setTimeout(() => badgeEl.classList.remove("is-saved-flash"), 900);
+            }
+        }, 420);
     }
 
     // 전역 노출
@@ -6518,6 +6709,13 @@
     window.addBhPrivacyCustomWordFromInput = addBhPrivacyCustomWordFromInput;
     window.removeBhPrivacyCustomWord = removeBhPrivacyCustomWord;
     window.syncBhPrivacySettingsModalUI = syncBhPrivacySettingsModalUI;
+
+    window.openBlackHolePromptModal = openBlackHolePromptModal;
+    window.closeBlackHolePromptModal = closeBlackHolePromptModal;
+    window.syncBhPromptModalUI = syncBhPromptModalUI;
+    window.handleBhOneShotPromptInput = handleBhOneShotPromptInput;
+    window.handleBhCustomInstructionsInput = handleBhCustomInstructionsInput;
+    window.handleBhPromptAttachToggleChange = handleBhPromptAttachToggleChange;
     window.__zenPrivacyEngine = {
         detectStructured: detectStructuredPiiAndCustomWords,
         applyMasking: applyPrivacyMasking,

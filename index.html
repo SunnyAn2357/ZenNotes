@@ -14,31 +14,31 @@
     <script>window.ZEN_ROOT_DRIVE_LABEL = 'ZenNotes(Z:)'; window.ZEN_DESKTOP_ONLY = false;</script>
 
     <!-- ADS 파비콘 및 iOS 홈 화면 아이콘 풀세트 (GitHub Pages ./ 상대경로) -->
-    <link rel="icon" href="./favicon.ico?v=1.10.1" sizes="48x48">
-    <link rel="icon" href="./favicon.svg?v=1.10.1" type="image/svg+xml">
-    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png?v=1.10.1">
-    <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png?v=1.10.1">
-    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=1.10.1">
+    <link rel="icon" href="./favicon.ico?v=1.11.0" sizes="48x48">
+    <link rel="icon" href="./favicon.svg?v=1.11.0" type="image/svg+xml">
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png?v=1.11.0">
+    <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png?v=1.11.0">
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=1.11.0">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="ZenNotes">
-    <link rel="manifest" href="./manifest.json?v=1.10.1">
+    <link rel="manifest" href="./manifest.json?v=1.11.0">
 
     <link rel="stylesheet" href="lib/pretendard/pretendard.css" />
-    <link rel="stylesheet" href="lib/fonts/code-fonts.css?v=1.10.1" />
+    <link rel="stylesheet" href="lib/fonts/code-fonts.css?v=1.11.0" />
     <link rel="stylesheet" href="lib/fontawesome/css/all.min.css">
     <link rel="stylesheet" href="lib/highlight/atom-one-dark.min.css">
     <link href="lib/quill/quill.snow.css" rel="stylesheet">
     <!-- [V4.9.0] pdf.js 4.10.38 (CVE-2024-4367 패치) - 로컬 번들(외부 CDN 차단) -->
     <script type="module">import * as pdfjsLib from "./lib/pdfjs/pdf.min.mjs"; window.pdfjsLib = pdfjsLib;</script>
     <script src="lib/highlight/highlight.min.js"></script>
-    <script src="lib/highlight/highlight-extra-langs.min.js?v=1.10.1"></script>
+    <script src="lib/highlight/highlight-extra-langs.min.js?v=1.11.0"></script>
     <script src="lib/quill/quill.js"></script>
     <script src="lib/html2pdf/html2pdf.bundle.min.js"></script>
     <script src="lib/filesaver/FileSaver.min.js"></script>
 
-    <link rel="stylesheet" href="css/main.css?v=1.10.1">
-    <link rel="stylesheet" href="css/mobile.css?v=1.10.1">
+    <link rel="stylesheet" href="css/main.css?v=1.11.0">
+    <link rel="stylesheet" href="css/mobile.css?v=1.11.0">
 
 </head>
 
@@ -1282,9 +1282,8 @@
                     </button>
                 </div>
             </div>
-            <div id="zen-bh-orb-dropzone" class="zen-bh-orb-dropzone" onclick="triggerBlackHoleFilePick()" title="공문·쪽지 창이나 일반 문서를 끌어다 놓거나 클릭해 선택하세요">
+            <div id="zen-bh-orb-dropzone" class="zen-bh-orb-dropzone" title="공문은 원문 그대로 범정부 AI 공통기반에 전송하고, 쪽지·일반 문서는 민감정보를 가린 후 MY AI에게 전송합니다.">
                 <canvas id="zen-bh-canvas" class="zen-bh-canvas"></canvas>
-                <input type="file" id="zen-bh-file-input" multiple style="display: none;">
                 <div id="zen-bh-status-pill" class="zen-bh-status-pill">
                     <span class="zen-bh-status-dot" aria-hidden="true"></span>
                     <span id="zen-bh-status-text">공문·쪽지 창이나 (일반) 문서를 블랙홀에 던져 넣으세요.</span>
@@ -1301,14 +1300,19 @@
                         <span class="zen-bh-summary-desc">일반 문서를 개조식 · 1장 보고서로 만들기</span>
                     </span>
                 </label>
-                <button type="button" id="zen-bh-privacy-settings-btn" class="zen-bh-footer-settings-btn" onclick="openBlackHolePrivacySettingsModal()" aria-label="개인정보·민감정보 보호 설정" title="개인정보·민감정보 보호 설정">
-                    <i class="fa-solid fa-gear"></i>
-                </button>
+                <div class="zen-bh-footer-actions">
+                    <button type="button" id="zen-bh-prompt-btn" class="zen-bh-footer-settings-btn" onclick="openBlackHolePromptModal()" aria-label="프롬프트 입력" title="프롬프트 입력">
+                        <i class="fa-regular fa-file-lines"></i>
+                    </button>
+                    <button type="button" id="zen-bh-privacy-settings-btn" class="zen-bh-footer-settings-btn" onclick="openBlackHolePrivacySettingsModal()" aria-label="개인정보·민감정보 보호 설정" title="개인정보·민감정보 보호 설정">
+                        <i class="fa-solid fa-gear"></i>
+                    </button>
+                </div>
             </div>
         </div>
     </div>
 
-    <!-- [V1.10.1] 블랙홀 전용 개인정보·민감정보 보호 설정 창 (기존 .zen-settings-card 공용 재활용 + 웜 샴페인 골드 테마) -->
+    <!-- [V1.11.0] 블랙홀 전용 개인정보·민감정보 보호 설정 창 (기존 .zen-settings-card 공용 재활용 + 웜 샴페인 골드 테마) -->
     <div id="bh-privacy-settings-modal" class="fm-modal-overlay is-blackhole-theme" style="display: none; z-index: 1000015;" onclick="if(event.target===this) closeBlackHolePrivacySettingsModal()">
         <div class="zen-settings-card is-blackhole-theme" role="dialog" aria-modal="true" aria-labelledby="bh-privacy-settings-title" onclick="event.stopPropagation()">
             <div class="zen-settings-header">
@@ -1324,7 +1328,7 @@
                 <div class="zen-settings-item">
                     <div class="zen-settings-item-info">
                         <div class="zen-settings-item-label">자동 보호 사용</div>
-                        <div class="zen-settings-item-desc">쪽지·일반 문서 분석 시 민감정보를 자동으로 감지합니다.</div>
+                        <div class="zen-settings-item-desc">쪽지·일반 문서의 민감정보를 대체어로 치환하여 MY AI에게 전송합니다.<br>(공문은 원문 그대로 범정부 AI 공통기반에 전송합니다.)</div>
                     </div>
                     <label class="zen-switch" title="자동 보호 사용 켜기/끄기">
                         <input type="checkbox" id="bh-priv-enabled-toggle" onchange="handleBhPrivacySettingChange()">
@@ -1339,7 +1343,7 @@
                         <div class="bh-priv-item-head">
                             <div class="zen-settings-item-info">
                                 <div class="zen-settings-item-label">정형 개인정보</div>
-                                <div class="zen-settings-item-desc">주민등록번호 · 전화번호 · 이메일 · 계좌 · 카드 · 차량번호 · IP</div>
+                                <div class="zen-settings-item-desc">주민번호 · 여권번호 · 외국인번호 · 전화번호 · 이메일 · 계좌 · 카드 · 차량번호 · IP</div>
                             </div>
                             <label class="zen-switch" title="정형 개인정보 탐지 켜기/끄기">
                                 <input type="checkbox" id="bh-priv-regex-toggle" onchange="handleBhPrivacySettingChange()">
@@ -1368,16 +1372,28 @@
                             <button type="button" id="bh-priv-ner-org" class="bh-priv-chip" onclick="toggleBhPrivacyNerChip('nerOrg')" aria-pressed="false">기관·업체</button>
                             <button type="button" id="bh-priv-ner-loc" class="bh-priv-chip" onclick="toggleBhPrivacyNerChip('nerLoc')" aria-pressed="false">주소·지명</button>
                         </div>
-                        <div class="bh-priv-example" aria-hidden="true">
-                            <span class="bh-priv-ex-src">홍길동</span>
-                            <span class="bh-priv-ex-arrow">&rarr;</span>
-                            <span class="bh-priv-ex-dst">[인명_1]</span>
+                        <div id="bh-priv-ner-examples" class="bh-priv-example-stack" aria-hidden="true">
+                            <div id="bh-priv-ex-person" class="bh-priv-example">
+                                <span class="bh-priv-ex-src">홍길동</span>
+                                <span class="bh-priv-ex-arrow">&rarr;</span>
+                                <span class="bh-priv-ex-dst">[인명_1]</span>
+                            </div>
+                            <div id="bh-priv-ex-org" class="bh-priv-example" style="display: none;">
+                                <span class="bh-priv-ex-src">밀양시청</span>
+                                <span class="bh-priv-ex-arrow">&rarr;</span>
+                                <span class="bh-priv-ex-dst">[기관_1]</span>
+                            </div>
+                            <div id="bh-priv-ex-loc" class="bh-priv-example" style="display: none;">
+                                <span class="bh-priv-ex-src">밀양시 중앙로</span>
+                                <span class="bh-priv-ex-arrow">&rarr;</span>
+                                <span class="bh-priv-ex-dst">[주소_1]</span>
+                            </div>
                         </div>
                     </div>
 
                     <div class="zen-settings-section-label">직접 가릴 단어</div>
                     <div class="bh-priv-words-section">
-                        <div class="zen-settings-item-desc">등록한 단어는 분석 전 [지정어_1] 형태로 자동 가려집니다.</div>
+                        <div class="zen-settings-item-desc">등록한 단어는 [지정어_1] 형태로 치환하여 MY AI로 전송합니다.</div>
                         <div class="bh-priv-word-row">
                             <input type="text" id="bh-priv-word-input" class="link-field-input bh-priv-word-input" placeholder="가릴 단어를 입력하고 Enter를 누르세요." autocomplete="off">
                             <button type="button" id="bh-priv-word-add-btn" class="bh-priv-word-add-btn" onclick="addBhPrivacyCustomWordFromInput()">추가</button>
@@ -1397,6 +1413,66 @@
                         </label>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- [V1.11.0] 블랙홀 전용 프롬프트 & 맞춤형 요청 사항 입력 모달 -->
+    <div id="bh-prompt-modal" class="fm-modal-overlay bh-prompt-overlay" style="display: none; z-index: 1000015;" onclick="if(event.target===this) closeBlackHolePromptModal()">
+        <div class="bh-prompt-card" role="dialog" aria-modal="true" aria-labelledby="bh-prompt-modal-title" onclick="event.stopPropagation()">
+            <div class="bh-prompt-header">
+                <div class="bh-prompt-title-group">
+                    <span class="bh-prompt-head-badge" aria-hidden="true">
+                        <i class="fa-regular fa-file-lines"></i>
+                    </span>
+                    <div class="bh-prompt-title-copy">
+                        <span id="bh-prompt-modal-title" class="bh-prompt-title">프롬프트 입력</span>
+                        <span class="bh-prompt-subtitle">문서 분석 추가 지시 및 AI 단독 질의</span>
+                    </div>
+                </div>
+                <button type="button" class="zen-bh-close-btn bh-prompt-close-btn" onclick="closeBlackHolePromptModal()" aria-label="닫기" title="닫기 (Esc)">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="bh-prompt-body">
+                <section class="bh-prompt-section">
+                    <div class="bh-prompt-field-head">
+                        <label for="bh-prompt-oneshot-input" class="bh-prompt-field-label">프롬프트 입력</label>
+                        <div class="bh-prompt-field-meta">
+                            <span class="bh-prompt-badge">1회성 · 분석 후 초기화</span>
+                            <span id="bh-prompt-oneshot-count" class="bh-prompt-count">0자</span>
+                        </div>
+                    </div>
+                    <textarea id="bh-prompt-oneshot-input" class="bh-prompt-textarea is-oneshot" rows="5" placeholder="이번 분석에 추가할 요청이나 AI에게 직접 물어볼 내용을 입력하세요." oninput="handleBhOneShotPromptInput()"></textarea>
+                </section>
+
+                <div class="bh-prompt-hairline" aria-hidden="true"></div>
+
+                <section class="bh-prompt-section">
+                    <div class="bh-prompt-field-head">
+                        <label for="bh-prompt-custom-instructions" class="bh-prompt-field-label">맞춤형 요청 사항</label>
+                        <div class="bh-prompt-field-meta">
+                            <span id="bh-prompt-saved-badge" class="bh-prompt-saved-badge">저장됨</span>
+                        </div>
+                    </div>
+                    <textarea id="bh-prompt-custom-instructions" class="bh-prompt-textarea is-custom" rows="3" placeholder="예: 핵심 결론을 먼저 제시하고, 표와 단계별 실행 계획 위주로 정리해 주세요." oninput="handleBhCustomInstructionsInput()"></textarea>
+                    <div class="bh-prompt-hint-line">일반 문서 분석과 프롬프트 단독 전송에 항상 함께 반영됩니다.</div>
+                </section>
+            </div>
+
+            <div class="bh-prompt-footer">
+                <label class="zen-bh-summary-toggle bh-prompt-attach-toggle" for="bh-prompt-attach-toggle">
+                    <span class="zen-bh-switch-wrap">
+                        <input type="checkbox" id="bh-prompt-attach-toggle" class="zen-bh-switch-input" checked onchange="handleBhPromptAttachToggleChange()">
+                        <span class="zen-bh-switch-track" aria-hidden="true"></span>
+                    </span>
+                    <span class="zen-bh-summary-copy">
+                        <span class="zen-bh-summary-main">프롬프트 전송</span>
+                        <span id="bh-prompt-attach-desc" class="zen-bh-summary-desc">공문·쪽지·문서 분석시 AI에게 함께 전송</span>
+                    </span>
+                </label>
+                <button type="button" id="bh-prompt-send-now-btn" class="bh-prompt-send-btn" onclick="submitBlackHolePromptOnly()" disabled>지금 전송</button>
             </div>
         </div>
     </div>
@@ -1456,20 +1532,20 @@
         </div>
     </div>
 
-    <script src="js/globals.js?v=1.10.1"></script>
-    <script src="js/db.js?v=1.10.1"></script>
-    <script src="js/ui.js?v=1.10.1"></script>
-    <script src="js/editor.js?v=1.10.1"></script>
-    <script src="js/file_manager.js?v=1.10.1"></script>
-    <script src="js/io.js?v=1.10.1"></script>
-    <script src="js/auth.js?v=1.10.1"></script>
-    <script src="js/zen_bridge.js?v=1.10.1"></script>
+    <script src="js/globals.js?v=1.11.0"></script>
+    <script src="js/db.js?v=1.11.0"></script>
+    <script src="js/ui.js?v=1.11.0"></script>
+    <script src="js/editor.js?v=1.11.0"></script>
+    <script src="js/file_manager.js?v=1.11.0"></script>
+    <script src="js/io.js?v=1.11.0"></script>
+    <script src="js/auth.js?v=1.11.0"></script>
+    <script src="js/zen_bridge.js?v=1.11.0"></script>
 
     <script>
         window.addEventListener('load', () => {
             console.log("=========================================");
             console.log("[ZenNotes] 앱 로딩 완료!");
-            console.log("[ZenNotes] 현재 버전: V1.10.1");
+            console.log("[ZenNotes] 현재 버전: V1.11.0");
             console.log("=========================================");
         });
     </script>

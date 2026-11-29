@@ -3058,6 +3058,13 @@ document.addEventListener("keydown", (e) => {
             return;
         }
 
+        const bhPromptModal = document.getElementById("bh-prompt-modal");
+        if (bhPromptModal && bhPromptModal.style.display === "flex") {
+            if (typeof closeBlackHolePromptModal === "function") closeBlackHolePromptModal();
+            else bhPromptModal.style.display = "none";
+            return;
+        }
+
         // [V1.6.0] 블랙홀 포털 및 일정관리 보내기 모달 닫기
         const bhLayer = document.getElementById("zen-blackhole-portal-layer");
         if (bhLayer && bhLayer.style.display !== "none" && bhLayer.style.display !== "") {
@@ -3355,6 +3362,13 @@ window.addEventListener("popstate", (e) => {
     if (bhPrivModal && bhPrivModal.style.display === "flex") {
         if (typeof closeBlackHolePrivacySettingsModal === "function") closeBlackHolePrivacySettingsModal(true);
         else bhPrivModal.style.display = "none";
+        return;
+    }
+
+    const bhPromptModal = document.getElementById("bh-prompt-modal");
+    if (bhPromptModal && bhPromptModal.style.display === "flex") {
+        if (typeof closeBlackHolePromptModal === "function") closeBlackHolePromptModal(true);
+        else bhPromptModal.style.display = "none";
         return;
     }
 

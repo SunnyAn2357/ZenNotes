@@ -6362,6 +6362,8 @@ body:not(.light-theme) .app-lock-hint-box {
 #settings-modal *:not(input):not(textarea),
 #bh-privacy-settings-modal,
 #bh-privacy-settings-modal *:not(input):not(textarea),
+#bh-prompt-modal,
+#bh-prompt-modal *:not(input):not(textarea),
 #zen-dialog-modal,
 #zen-dialog-modal *:not(input):not(textarea),
 #app-lock-overlay,
@@ -7869,7 +7871,7 @@ body.light-theme .zen-sts-chip input:checked + span {
     display: flex;
     align-items: center;
     justify-content: center;
-    cursor: pointer;
+    cursor: default;
     transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.24s ease, box-shadow 0.24s ease;
 }
 
@@ -7908,7 +7910,15 @@ body.light-theme .zen-sts-chip input:checked + span {
     user-select: none;
 }
 
+.zen-bh-footer-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
 .zen-bh-footer-settings-btn {
+    position: relative;
     width: 28px;
     height: 28px;
     border: none;
@@ -7922,6 +7932,23 @@ body.light-theme .zen-sts-chip input:checked + span {
     font-size: 13.5px;
     flex-shrink: 0;
     transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+#zen-bh-prompt-btn.is-has-prompt::after {
+    content: "";
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #d4a246;
+    box-shadow: 0 0 0 1.5px #17181d;
+}
+
+body.light-theme #zen-bh-prompt-btn.is-has-prompt::after {
+    background: #b88428;
+    box-shadow: 0 0 0 1.5px #ffffff;
 }
 
 .zen-bh-footer-settings-btn:hover {
@@ -8894,6 +8921,9 @@ body.light-theme .zen-dialog-btn-confirm {
    [V1.10.0] 블랙홀 전용 개인정보·민감정보 보호 설정 & 검수 창 (웜 샴페인 골드 · GDWEB Zen 테마)
    ============================================================================ */
 .zen-settings-card.is-blackhole-theme {
+    width: 504px !important;
+    max-width: 94vw !important;
+    max-height: 94vh !important;
     background: #17181d !important;
     border-color: rgba(226, 182, 89, 0.22) !important;
     box-shadow: 0 22px 54px rgba(0, 0, 0, 0.62) !important;
@@ -8906,6 +8936,7 @@ body.light-theme .zen-settings-card.is-blackhole-theme {
 }
 
 .zen-settings-card.is-blackhole-theme .zen-settings-header {
+    padding: 12px 18px;
     background: #131419 !important;
     border-bottom-color: rgba(255, 255, 255, 0.08) !important;
 }
@@ -8925,17 +8956,23 @@ body.light-theme .zen-settings-card.is-blackhole-theme .zen-settings-icon {
 
 .zen-settings-card.is-blackhole-theme .zen-settings-body {
     background: #17181d !important;
-    gap: 6px;
+    padding: 10px 18px 14px;
+    gap: 2px;
 }
 
 body.light-theme .zen-settings-card.is-blackhole-theme .zen-settings-body {
     background: #fdfcf9 !important;
 }
 
+.zen-settings-card.is-blackhole-theme .zen-settings-item {
+    padding: 7px 8px;
+}
+
 .zen-settings-card.is-blackhole-theme .zen-settings-section-label {
     color: #c8a253 !important;
     border-bottom-color: rgba(255, 255, 255, 0.07) !important;
-    margin-top: 10px;
+    margin-top: 6px;
+    padding: 3px 8px 2px;
 }
 
 body.light-theme .zen-settings-card.is-blackhole-theme .zen-settings-section-label {
@@ -8962,7 +8999,7 @@ body.light-theme .zen-settings-card.is-blackhole-theme .zen-switch input:checked
 .bh-priv-details {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 3px;
     transition: opacity 0.16s ease;
 }
 
@@ -8974,7 +9011,7 @@ body.light-theme .zen-settings-card.is-blackhole-theme .zen-switch input:checked
 .bh-priv-block-item {
     flex-direction: column !important;
     align-items: stretch !important;
-    gap: 8px !important;
+    gap: 6px !important;
 }
 
 .bh-priv-item-head {
@@ -8983,6 +9020,17 @@ body.light-theme .zen-settings-card.is-blackhole-theme .zen-switch input:checked
     justify-content: space-between;
     gap: 12px;
     width: 100%;
+}
+
+.bh-priv-example-stack {
+    height: 84px;
+    min-height: 84px;
+    flex-shrink: 0;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    align-items: flex-start;
 }
 
 .bh-priv-example {
@@ -9080,8 +9128,8 @@ body.light-theme .bh-priv-chip.is-active {
 .bh-priv-words-section {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 4px 0 2px;
+    gap: 6px;
+    padding: 3px 8px 2px;
 }
 
 .bh-priv-word-row {
@@ -9338,6 +9386,327 @@ body.light-theme .bh-priv-review-warning {
     background: #fbf4e4;
     border-color: #e3c88b;
     color: #7c520d;
+}
+
+/* ============================================================================
+   [V1.11.0] 블랙홀 전용 프롬프트 · 맞춤형 요청 사항 입력 모달 (에디토리얼 웜 골드 Zen 카드)
+   ============================================================================ */
+.bh-prompt-overlay {
+    backdrop-filter: blur(5px) !important;
+    -webkit-backdrop-filter: blur(5px) !important;
+}
+
+.bh-prompt-card {
+    width: 560px;
+    max-width: 94vw;
+    border-radius: 18px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    background: linear-gradient(180deg, #171922 0%, #12141b 100%);
+    border: 1px solid rgba(226, 182, 89, 0.24);
+    box-shadow: 0 28px 68px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+body.light-theme .bh-prompt-card {
+    background: linear-gradient(180deg, #fdfcf8 0%, #f9f6ee 100%);
+    border-color: #e4dccb;
+    box-shadow: 0 26px 60px rgba(30, 41, 59, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.bh-prompt-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 15px 20px 14px;
+    background: rgba(12, 13, 18, 0.72);
+    border-bottom: 1px solid rgba(226, 182, 89, 0.14);
+}
+
+body.light-theme .bh-prompt-header {
+    background: #f5f1e6;
+    border-bottom-color: #ebe3d3;
+}
+
+.bh-prompt-title-group {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+}
+
+.bh-prompt-head-badge {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(212, 162, 70, 0.14);
+    border: 1px solid rgba(226, 182, 89, 0.34);
+    color: #e2b659;
+    font-size: 13.5px;
+    flex-shrink: 0;
+}
+
+body.light-theme .bh-prompt-head-badge {
+    background: #f6ebd4;
+    border-color: #d9b060;
+    color: #9e6f1e;
+}
+
+.bh-prompt-title-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.bh-prompt-title {
+    font-size: 14.5px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: #f8fafc;
+}
+
+body.light-theme .bh-prompt-title {
+    color: #1e293b;
+}
+
+.bh-prompt-subtitle {
+    font-size: 11.5px;
+    color: #94a3b8;
+}
+
+body.light-theme .bh-prompt-subtitle {
+    color: #6b7280;
+}
+
+.bh-prompt-body {
+    padding: 18px 22px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+.bh-prompt-section {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.bh-prompt-field-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.bh-prompt-field-label {
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: #e2e8f0;
+    cursor: pointer;
+}
+
+body.light-theme .bh-prompt-field-label {
+    color: #1f2937;
+}
+
+.bh-prompt-field-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.bh-prompt-badge {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    background: rgba(212, 162, 70, 0.14);
+    border: 1px solid rgba(226, 182, 89, 0.28);
+    color: #e2b659;
+}
+
+body.light-theme .bh-prompt-badge {
+    background: #f7ecd6;
+    border-color: #dec084;
+    color: #8f6215;
+}
+
+.bh-prompt-saved-badge {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #cbd5e1;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.bh-prompt-saved-badge.is-saved-flash {
+    background: rgba(212, 162, 70, 0.18);
+    border-color: rgba(226, 182, 89, 0.44);
+    color: #f4d388;
+}
+
+body.light-theme .bh-prompt-saved-badge {
+    background: #f3efe4;
+    border-color: #e2d9c8;
+    color: #6b7280;
+}
+
+body.light-theme .bh-prompt-saved-badge.is-saved-flash {
+    background: #f7ecd6;
+    border-color: #cfa045;
+    color: #7c520d;
+}
+
+.bh-prompt-count {
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: #94a3b8;
+}
+
+.bh-prompt-textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 11px 13px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    background: rgba(7, 9, 14, 0.56);
+    color: #f1f5f9;
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 1.55;
+    resize: none;
+    outline: none;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+.bh-prompt-textarea.is-oneshot {
+    min-height: 126px;
+}
+
+.bh-prompt-textarea.is-custom {
+    min-height: 82px;
+}
+
+.bh-prompt-textarea::placeholder {
+    color: #64748b;
+}
+
+.bh-prompt-textarea:focus {
+    border-color: rgba(226, 182, 89, 0.65);
+    background: rgba(7, 9, 14, 0.78);
+    box-shadow: 0 0 0 3px rgba(212, 162, 70, 0.14);
+}
+
+body.light-theme .bh-prompt-textarea {
+    background: #ffffff;
+    border-color: #e2dacb;
+    color: #1f2937;
+}
+
+body.light-theme .bh-prompt-textarea::placeholder {
+    color: #9ca3af;
+}
+
+body.light-theme .bh-prompt-textarea:focus {
+    border-color: #c9973b;
+    background: #ffffff;
+    box-shadow: 0 0 0 3px rgba(197, 147, 56, 0.14);
+}
+
+.bh-prompt-hairline {
+    height: 1px;
+    width: 100%;
+    background: linear-gradient(90deg, rgba(226, 182, 89, 0.04) 0%, rgba(226, 182, 89, 0.24) 50%, rgba(226, 182, 89, 0.04) 100%);
+}
+
+body.light-theme .bh-prompt-hairline {
+    background: linear-gradient(90deg, rgba(184, 132, 40, 0.06) 0%, rgba(184, 132, 40, 0.24) 50%, rgba(184, 132, 40, 0.06) 100%);
+}
+
+.bh-prompt-hint-line {
+    font-size: 11.5px;
+    color: #94a3b8;
+    line-height: 1.4;
+}
+
+body.light-theme .bh-prompt-hint-line {
+    color: #6b7280;
+}
+
+.bh-prompt-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 13px 20px 15px;
+    background: rgba(12, 13, 18, 0.72);
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+body.light-theme .bh-prompt-footer {
+    background: #f5f1e6;
+    border-top-color: #ebe3d3;
+}
+
+.bh-prompt-attach-toggle {
+    flex: 1;
+    min-width: 0;
+}
+
+.bh-prompt-footer .zen-bh-summary-copy {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 7px;
+}
+
+.bh-prompt-send-btn {
+    height: 34px;
+    padding: 0 16px;
+    border-radius: 9px;
+    border: 1px solid #c59338;
+    background: #c59338;
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 0.16s ease, border-color 0.16s ease, opacity 0.16s ease, transform 0.12s ease;
+}
+
+.bh-prompt-send-btn:hover:not(:disabled) {
+    background: #b5832a;
+    border-color: #b5832a;
+}
+
+.bh-prompt-send-btn:active:not(:disabled) {
+    transform: translateY(1px);
+}
+
+.bh-prompt-send-btn:disabled {
+    opacity: 0.36;
+    cursor: not-allowed;
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.14);
+    color: #94a3b8;
+}
+
+body.light-theme .bh-prompt-send-btn:disabled {
+    opacity: 0.52;
+    background: #ece7da;
+    border-color: #d9d0be;
+    color: #9ca3af;
 }
 
 /* [V1.9.3] 데스크톱에서는 모바일 전용 로그인 버튼 숨김 */
