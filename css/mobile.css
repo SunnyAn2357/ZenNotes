@@ -803,7 +803,11 @@
 
     .util-btn.util-btn-note,
     .util-btn.util-btn-export {
-        padding: 7px 10px !important;
+        padding: 6.5px 10px !important;
+    }
+
+    #fm-move-modal .fm-modal {
+        height: min(460px, 78vh);
     }
 
     /* =========================================

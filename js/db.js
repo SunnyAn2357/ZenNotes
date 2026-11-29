@@ -42,54 +42,24 @@ request.onsuccess = async (e) => {
   // 🎯 [수정] 자가 치유 엔진 가동 후 안전하게 앱 로딩 진행
   healDatabase(() => {
     runAutoPurge();
-    loadMemoList();
+    purgeResidualEmptyNotesOnStartup(() => {
+      loadMemoList();
 
-    // 🚀 [여기 딱 1줄 추가!] DB가 무사히 깨어났으니, 아까 무시당했던 계기판 업데이트를 강제로 1회 실행시킵니다!
-    if (typeof updateUIState === 'function') updateUIState("default");
+      // 🚀 [여기 딱 1줄 추가!] DB가 무사히 깨어났으니, 아까 무시당했던 계기판 업데이트를 강제로 1회 실행시킵니다!
+      if (typeof updateUIState === 'function') updateUIState("default");
 
-    // 🚀 [V3 완벽 복구] 삭제된 노트 걸러내고 가장 최신 노트 열기
-    const lastOpenedId = Number(localStorage.getItem('zen_last_opened'));
-
-    // DB에서 모든 노트를 꺼내서 검사합니다.
-    const tx = db.transaction(["memos"], "readonly");
-    const store = tx.objectStore("memos");
-
-    store.getAll().onsuccess = (e) => {
-      const allMemos = e.target.result;
-
-      // 1. 폴더가 아니고, 삭제되지도 않은 '진짜 정상 노트'만 걸러냅니다.
-      const validMemos = allMemos.filter(m =>
-        m.type !== 'folder' && !m.isDeleted && !m.isPermanentlyDeleted
-      );
-
-      // 2. 가장 최근에 수정한 순서대로 줄을 세웁니다.
-      validMemos.sort((a, b) => b.updatedAt - a.updatedAt);
-
-      let targetMemoToOpen = null;
-
-      // 3. 마지막으로 열었던 노트가 '정상 노트 목록'에 살아있는지 확인합니다.
-      if (lastOpenedId) {
-        targetMemoToOpen = validMemos.find(m => m.id === lastOpenedId);
-      }
-
-      // 4. 삭제되었거나 없으면? -> 살아있는 것 중 가장 최신(1등) 노트를 선택합니다.
-      if (!targetMemoToOpen && validMemos.length > 0) {
-        targetMemoToOpen = validMemos[0];
-      }
-
-      // 5. 최종 결정된 노트를 엽니다. (살아있는 노트가 아예 0개면 새 노트를 엽니다)
       window.__zenAppDbReady = true;
       const hasQueuedShared =
         Array.isArray(window.__zenPendingSharedFiles) &&
         window.__zenPendingSharedFiles.length > 0 &&
         !(typeof isAppScreenLocked === "function" && isAppScreenLocked());
 
+      // 🎯 [V1.9.9] 앱 실행 시 항상 임시 폴더(바탕) 최상단에 새 노트로 시작 (.myns 공유 열기 제외)
       if (hasQueuedShared && typeof window.flushPendingSharedFiles === "function") {
         window.flushPendingSharedFiles();
-      } else if (targetMemoToOpen) {
-        if (typeof loadMemo === 'function') loadMemo(targetMemoToOpen.id);
-      } else {
-        if (typeof createNewMemo === 'function') createNewMemo();
+      } else if (typeof createNewMemo === 'function') {
+        const startFolderId = (typeof globalDesktopFolderId !== "undefined") ? globalDesktopFolderId : null;
+        createNewMemo(startFolderId);
       }
 
       if (window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === 'function') {
@@ -97,7 +67,7 @@ request.onsuccess = async (e) => {
           window.chrome.webview.postMessage(JSON.stringify({ type: 'appReady' }));
         } catch (err) {}
       }
-    };
+    });
   });
 };
 request.onerror = (e) => {
@@ -127,15 +97,16 @@ async function executeSave() {
     "제목 없는 노트";
   const content = quill.root.innerHTML,
     plainText = quill.getText();
-  const hasNoText = plainText.trim() === "";
-  const hasNoImage = !content.includes("<img");
+  const normalizedPlain = String(plainText || "").replace(/[\s\u200B\uFEFF\u00A0]+/g, "");
+  const hasNoText = normalizedPlain === "";
+  const hasNoMediaOrBlock = !/<(img|iframe|video|table|hr)\b/i.test(content);
 
   // 신규 노트인데 내용이 아무것도 없으면 저장하지 않음
   if (
     !currentMemoId &&
-    !document.getElementById("memo-title-input").value &&
+    !document.getElementById("memo-title-input").value.trim() &&
     hasNoText &&
-    hasNoImage
+    hasNoMediaOrBlock
   ) {
     updateUIState("saved");
     saveTimer = null;
@@ -1178,6 +1149,66 @@ function purgeEmptyMemos() {
   };
 }
 
+function isMemoRecordEmpty(m) {
+  if (!m || m.type === "folder") return false;
+  if (m.isDeleted || m.isPermanentlyDeleted) return false;
+
+  const contentHTML = String(m.content || "");
+  const plainRaw = String(m.plainText || "");
+  if (contentHTML.startsWith("ZENENC::") || plainRaw.startsWith("ZENENC::")) {
+    return false;
+  }
+
+  const title = (m.title || "").trim();
+  const isTitleEmptyOrAuto =
+    title === "" || title === "제목 없는 노트" || title === "Untitled";
+  if (!isTitleEmptyOrAuto) return false;
+
+  const normalizedPlain = plainRaw.replace(/[\s\u200B\uFEFF\u00A0]+/g, "");
+  const hasMediaOrBlock = /<(img|iframe|video|table|hr)\b/i.test(contentHTML);
+  return normalizedPlain === "" && !hasMediaOrBlock;
+}
+
+function purgeResidualEmptyNotesOnStartup(callback) {
+  if (!db) {
+    if (typeof callback === "function") callback();
+    return;
+  }
+  try {
+    const tx = db.transaction(["memos"], "readwrite");
+    const store = tx.objectStore("memos");
+    let purgedAny = false;
+
+    store.getAll().onsuccess = (e) => {
+      const allMemos = e.target.result || [];
+      allMemos.forEach((m) => {
+        if (isMemoRecordEmpty(m)) {
+          m.isDeleted = true;
+          m.deletedAt = Date.now();
+          m.isPermanentlyDeleted = true;
+          m.updatedAt = Date.now();
+          store.put(m);
+          if (typeof removeRecentNote === "function") removeRecentNote(m.id);
+          purgedAny = true;
+        }
+      });
+    };
+
+    tx.oncomplete = () => {
+      if (purgedAny) {
+        if (typeof updateUnsyncedCount === "function") updateUnsyncedCount();
+        if (typeof triggerBackgroundSync === "function") triggerBackgroundSync();
+      }
+      if (typeof callback === "function") callback();
+    };
+    tx.onerror = () => {
+      if (typeof callback === "function") callback();
+    };
+  } catch (err) {
+    if (typeof callback === "function") callback();
+  }
+}
+
 // 🎯 방금까지 편집하던 '현재 노트' 단 1개만 검사해서 빈 껍데기면 유령화시키는 핀셋 함수
 function purgeMemoIfEmpty(memoIdToEvict) {
   if (!memoIdToEvict || !db) return;
@@ -1191,15 +1222,8 @@ function purgeMemoIfEmpty(memoIdToEvict) {
     // 🚀 [리턴 방어막 3] 이미 지워진 유령이면 무시하고 돌아감!
     if (m.isDeleted || m.isPermanentlyDeleted) return;
 
-    const title = (m.title || "").trim();
-    const isTitleEmptyOrAuto =
-      title === "" || title === "제목 없는 노트" || title === "Untitled";
-    const plainText = (m.plainText || "").trim();
-    const contentHTML = m.content || "";
-    const hasNoContent = plainText === "" && !contentHTML.includes("<img");
-
     // 조건에 맞으면 해당 노트 딱 1개만 즉시 유령화
-    if (isTitleEmptyOrAuto && hasNoContent) {
+    if (isMemoRecordEmpty(m)) {
       // 🎯 [수정] 즉각 삭제(store.delete) 대신 유령 꼬리표 부착!
       m.isDeleted = true;
       m.deletedAt = Date.now();

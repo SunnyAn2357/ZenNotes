@@ -1439,6 +1439,20 @@ body.light-theme .util-btn-note.is-speaking {
     opacity: 0.48;
 }
 
+.util-btn-export.is-speaking {
+    background: rgba(120, 169, 255, 0.14);
+    color: var(--accent);
+}
+
+.util-btn-export.is-speaking i,
+.util-btn-export.is-speaking:hover i {
+    color: var(--accent);
+}
+
+body.light-theme .util-btn-export.is-speaking {
+    background: rgba(37, 99, 235, 0.1);
+}
+
 .util-export-section {
     margin-top: 4px;
     padding-top: 14px;
@@ -4035,7 +4049,22 @@ body:not(.light-theme) .zen-lock-btn-confirm:hover {
     background: #e3ab50;
 }
 
-/* 🎯 [V1.9.8] 이동 모달 헤더 보더리스 '+ 새 폴더' 버튼 & 접이식 Zen 트리 스타일 */
+/* 🎯 [V1.9.9] 공용 3단 트리 기반 이동 모달(캐럿 제거 · 높이 고정 · 세로 가이드선 통일) & 보안 모달 상위 스택 */
+#fm-security-modal {
+    z-index: 3200;
+}
+
+#fm-move-modal {
+    user-select: none;
+    -webkit-user-select: none;
+    caret-color: transparent;
+}
+
+#fm-move-modal .fm-modal {
+    height: 460px;
+    max-height: 82vh;
+}
+
 .fm-move-new-folder-btn {
     padding: 5px 8px;
     border-radius: 7px;
@@ -4056,62 +4085,38 @@ body:not(.light-theme) .zen-lock-btn-confirm:hover {
     color: var(--text-main);
 }
 
-.fm-dest-item {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 7.5px 10px;
-    border-radius: 8px;
-    cursor: pointer;
-    transition: background-color 0.15s ease, color 0.15s ease;
-    margin-bottom: 2px;
-    font-size: 13.5px;
-    border: 1px solid transparent;
+.fm-move-tree {
+    padding: 10px 10px 12px !important;
+    margin: 0;
+    list-style: none;
+    user-select: none;
+    -webkit-user-select: none;
+    caret-color: transparent;
 }
 
-.fm-dest-item:hover {
-    background: var(--surface-hover);
-    color: var(--text-main);
+.fm-move-tree .tree-row {
+    height: 32px;
+    min-height: 32px;
+    font-size: 13px;
 }
 
-.fm-dest-item.active {
-    background: rgba(120, 169, 255, 0.14);
+.fm-move-tree .tree-chevron.is-leaf {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.fm-move-tree .tree-row.is-active-folder {
+    background: rgba(120, 169, 255, 0.16);
     color: var(--accent);
-    border-color: transparent;
     font-weight: 600;
 }
 
-body.light-theme .fm-dest-item.active {
-    background: rgba(37, 99, 235, 0.1);
+body.light-theme .fm-move-tree .tree-row.is-active-folder {
+    background: rgba(37, 99, 235, 0.11);
 }
 
-.fm-dest-chevron-btn {
-    width: 18px;
-    height: 18px;
-    padding: 0;
-    border: none;
-    background: transparent;
-    color: var(--text-muted);
-    border-radius: 4px;
+.fm-move-tree .tree-row:hover .tree-lock-badge {
     display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 10px;
-    cursor: pointer;
-    flex-shrink: 0;
-    transition: background-color 0.12s ease, color 0.12s ease;
-}
-
-.fm-dest-chevron-btn:hover {
-    background: var(--surface-hover);
-    color: var(--text-main);
-}
-
-.fm-dest-chevron-spacer {
-    width: 18px;
-    height: 18px;
-    flex-shrink: 0;
-    display: inline-block;
 }
 
 .fm-dest-toggle-all-btn {
@@ -4145,6 +4150,10 @@ body.light-theme .fm-dest-item.active {
     margin-left: auto;
     flex-shrink: 0;
     font-weight: 500;
+}
+
+.fm-move-tree .tree-row.tree-row-drive .fm-dest-current-badge + .fm-dest-toggle-all-btn {
+    margin-left: 4px;
 }
 
 /* 🎯 [최종 교정] 다중 선택 바 다이어트 및 스크롤 숨김 애니메이션, padding 값으로 상하 높이 조절: 현재 12px*/
