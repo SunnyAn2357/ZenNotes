@@ -290,16 +290,72 @@ icons['undo'] = '<i class="fa-solid fa-rotate-left" style="font-size: 14px; colo
 icons['redo'] = '<i class="fa-solid fa-rotate-right" style="font-size: 14px; color: var(--text-muted);"></i>';
 icons['code-block'] = '<i class="fa-solid fa-code" style="font-size: 14px; color: var(--text-muted);"></i>';
 
-// 3. 리스트 (체크리스트 포함)
+// 3. 리스트 (체크리스트 포함) & [V1.11.4] 목록/정렬 통합 드롭다운 아이콘
 if (!icons['list']) icons['list'] = {};
 icons['list']['check'] = '<i class="fa-solid fa-list-check" style="font-size: 14px; color: var(--text-muted);"></i>';
+icons['list-menu'] = '<i class="fa-solid fa-list-check" style="font-size: 14px; color: var(--text-muted);"></i>';
+icons['align-menu'] = '<i class="fa-solid fa-align-left" style="font-size: 14px; color: var(--text-muted);"></i>';
 
-// 4. 정렬 개별 버튼 (드롭다운 해체용)
+// 4. 정렬 개별 버튼 (내부 포맷 호환용)
 if (!icons['align']) icons['align'] = {};
 icons['align'][''] = '<i class="fa-solid fa-align-left" style="font-size: 14px; color: var(--text-muted);"></i>';
 icons['align']['center'] = '<i class="fa-solid fa-align-center" style="font-size: 14px; color: var(--text-muted);"></i>';
 icons['align']['right'] = '<i class="fa-solid fa-align-right" style="font-size: 14px; color: var(--text-muted);"></i>';
 icons['align']['justify'] = '<i class="fa-solid fa-align-justify" style="font-size: 14px; color: var(--text-muted);"></i>';
+
+function applyListFormat(quillInstance, value) {
+    if (!quillInstance) return;
+    let range = quillInstance.getSelection() || (quillInstance.selection && quillInstance.selection.savedRange);
+    if (!range) {
+        const fallbackIdx = Math.max(0, quillInstance.getLength() - 1);
+        quillInstance.setSelection(fallbackIdx, 0, Quill.sources.SILENT);
+        range = { index: fallbackIdx, length: 0 };
+    }
+
+    const targetLen = range.length > 0 ? range.length : 1;
+    const lines = quillInstance.getLines(range.index, targetLen) || [];
+    if (lines.length > 0 && lines.every((l) => isLineCodeBlock(l, typeof l.formats === 'function' ? l.formats() : null))) {
+        toggleCodeBlockListPrefix(quillInstance, range, value);
+        return;
+    }
+
+    const formats = quillInstance.getFormat(range);
+    const [line] = quillInstance.getLine(range.index);
+    const lineFormats = (line && typeof line.formats === 'function') ? line.formats() : formats;
+    const currentList = formats.list || lineFormats.list;
+
+    let targetList;
+    if (value === 'check') {
+        if (currentList === 'checked' || currentList === 'unchecked' || currentList === 'check') {
+            targetList = false;
+        } else {
+            targetList = 'unchecked';
+        }
+    } else {
+        targetList = (currentList === value) ? false : value;
+    }
+
+    const editableSnapshots = lines
+        .filter((l) => !isLineCodeBlock(l, typeof l.formats === 'function' ? l.formats() : null))
+        .map((l) => ({
+            idx: quillInstance.getIndex(l),
+            inQuote: isLineInQuote(l, typeof l.formats === 'function' ? l.formats() : {})
+        }));
+
+    if (editableSnapshots.length === 0) return;
+
+    editableSnapshots.forEach((item) => {
+        quillInstance.formatLine(item.idx, 1, 'list', targetList, Quill.sources.USER);
+        if (item.inQuote) {
+            if (targetList) {
+                quillInstance.formatLine(item.idx, 1, 'quote-item', true, Quill.sources.USER);
+            } else {
+                quillInstance.formatLine(item.idx, 1, 'quote-item', false, Quill.sources.USER);
+                quillInstance.formatLine(item.idx, 1, 'blockquote', true, Quill.sources.USER);
+            }
+        }
+    });
+}
 
 // [2] 에디터 본체 설정
 const quill = new Quill('#editor', {
@@ -622,8 +678,8 @@ const quill = new Quill('#editor', {
                     { 'color': ['#111827', '#475569', '#dc2626', '#c2410c', '#b45309', '#15803d', '#0f766e', '#1d4ed8', '#4338ca', '#7e22ce', '#be185d', false] },
                     { 'background': ['#fef08a', '#fed7aa', '#fecdd3', '#fbcfe8', '#e9d5ff', '#c7d2fe', '#bfdbfe', '#a7f3d0', '#bbf7d0', '#e2e8f0', '#fef9c3', false] }
                 ],
-                [{ 'list': 'check' }, { 'list': 'ordered' }, { 'list': 'bullet' }],
-                [{ 'align': [] }],
+                ['list-menu'],
+                ['align-menu'],
                 ['table'],
                 ['special-char', 'blockquote', 'code-block', 'divider'],
                 ['link', 'image', 'video'],
@@ -638,56 +694,15 @@ const quill = new Quill('#editor', {
                     openMarkdownHelpModal();
                 },
                 // 🎯 [V4.2.0] & [V4.3.5] 인용구 내부 리스트(글머리, 번호, 체크) 연동 툴바 핸들러
-                // 🎯 [V4.3.3] 체크리스트 버그 해결: 툴바 check 버튼은 'check'를 넘기므로,
-                //     이미 checked/unchecked/check 상태이면 토글 해제(false),
-                //     아니면 'unchecked'로 지정하여 Quill 2 정규 체크박스 생성
+                // 🎯 [V1.11.4] PC + 모바일 목록 통합 버튼('list-menu') 및 정렬 통합 버튼('align-menu')
                 'list': function (value) {
-                    const range = this.quill.getSelection();
-                    if (!range) return;
-
-                    const targetLen = range.length > 0 ? range.length : 1;
-                    const lines = this.quill.getLines(range.index, targetLen) || [];
-                    if (lines.length > 0 && lines.every((l) => isLineCodeBlock(l, typeof l.formats === 'function' ? l.formats() : null))) {
-                        toggleCodeBlockListPrefix(this.quill, range, value);
-                        return;
-                    }
-
-                    const formats = this.quill.getFormat(range);
-                    const [line] = this.quill.getLine(range.index);
-                    const lineFormats = (line && typeof line.formats === 'function') ? line.formats() : formats;
-                    const currentList = formats.list || lineFormats.list;
-
-                    let targetList;
-                    if (value === 'check') {
-                        if (currentList === 'checked' || currentList === 'unchecked' || currentList === 'check') {
-                            targetList = false;
-                        } else {
-                            targetList = 'unchecked';
-                        }
-                    } else {
-                        targetList = (currentList === value) ? false : value;
-                    }
-
-                    const editableSnapshots = lines
-                        .filter((l) => !isLineCodeBlock(l, typeof l.formats === 'function' ? l.formats() : null))
-                        .map((l) => ({
-                            idx: this.quill.getIndex(l),
-                            inQuote: isLineInQuote(l, typeof l.formats === 'function' ? l.formats() : {})
-                        }));
-
-                    if (editableSnapshots.length === 0) return;
-
-                    editableSnapshots.forEach((item) => {
-                        this.quill.formatLine(item.idx, 1, 'list', targetList, Quill.sources.USER);
-                        if (item.inQuote) {
-                            if (targetList) {
-                                this.quill.formatLine(item.idx, 1, 'quote-item', true, Quill.sources.USER);
-                            } else {
-                                this.quill.formatLine(item.idx, 1, 'quote-item', false, Quill.sources.USER);
-                                this.quill.formatLine(item.idx, 1, 'blockquote', true, Quill.sources.USER);
-                            }
-                        }
-                    });
+                    applyListFormat(this.quill, value);
+                },
+                'list-menu': function () {
+                    toggleListToolbarMenu();
+                },
+                'align-menu': function () {
+                    toggleAlignToolbarMenu();
                 },
                 // 🎯 [V4.2.0 / V4.3.5 / V1.2.2] 인용구 툴바 핸들러: 다중 줄·혼합 목록 일괄 전환
                 'blockquote': function (value) {
@@ -895,13 +910,11 @@ function initToolbarTooltips() {
         '.ql-toolbar .ql-color': '글자 색상',
         '.ql-toolbar .ql-background': '배경색',
 
-        // 목록 / 체크리스트
-        '.ql-toolbar button.ql-list[value="check"]': '체크리스트 ([ ] / [x])',
-        '.ql-toolbar button.ql-list[value="ordered"]': '번호 매기기 (1. )',
-        '.ql-toolbar button.ql-list[value="bullet"]': '글머리 기호 (- / * / +)',
+        // 목록 / 체크리스트 (통합)
+        '.ql-toolbar button.ql-list-menu': '목록 (체크리스트 · 글머리 숫자 · 글머리 기호)',
 
-        // 정렬
-        '.ql-toolbar .ql-align': '텍스트 정렬',
+        // 정렬 (통합)
+        '.ql-toolbar button.ql-align-menu': '문단 정렬',
 
         // 표 (Table 통합 드롭다운)
         '.ql-toolbar button.ql-table': '표 삽입 · 편집 (Ctrl+Alt+T)',
@@ -2602,6 +2615,8 @@ document.querySelector('.col-center').addEventListener('click', e => {
         e.target.closest('#reset-confirm-modal') || 
         e.target.closest('#video-insert-modal') || 
         e.target.closest('#zen-table-toolbar-menu') || 
+        e.target.closest('#zen-align-toolbar-menu') || 
+        e.target.closest('#zen-list-toolbar-menu') || 
         e.target.closest('#zen-image-resizer') || 
         e.target.closest('#zen-image-lightbox') || 
         e.target.closest('.editor-header') || 
@@ -2670,14 +2685,81 @@ if (fmSearchInput) {
     });
 }
 
-// 🎯 [V1.9.0] 에디터 툴바 '표' 드롭다운 팝오버 제어
+// 🎯 [V1.9.0 / V1.11.4] 에디터 툴바 통합 드롭다운 팝오버 제어 (표 · 문단 정렬 · 목록)
 let pendingTableToolbarRange = null;
+let pendingAlignToolbarRange = null;
+let pendingListToolbarRange = null;
+
+function isMobileToolbarPopupMode() {
+    return !window.ZEN_DESKTOP_ONLY && window.innerWidth <= 768 && typeof window.openZenMobileMenuPopup === 'function';
+}
+
+function getCurrentEditorSelectionFallback() {
+    return quill.getSelection()
+        || (quill.selection && quill.selection.savedRange)
+        || (typeof lastValidTextSelection !== 'undefined' ? lastValidTextSelection : null);
+}
+
+function restoreEditorSelectionRange(savedRange) {
+    if (!savedRange) return;
+    try {
+        quill.setSelection(savedRange.index, savedRange.length, Quill.sources.SILENT);
+    } catch (_) {}
+}
+
+function positionToolbarDropdownMenu(menu, btn, fallbackW, fallbackH) {
+    if (!menu || !btn) return;
+    const rect = btn.getBoundingClientRect();
+    menu.style.display = 'block';
+    const menuWidth = menu.offsetWidth || fallbackW || 210;
+    const menuHeight = menu.offsetHeight || fallbackH || 220;
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - menuWidth - 8));
+    const top = Math.min(rect.bottom + 6, window.innerHeight - menuHeight - 8);
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+}
 
 function closeTableToolbarMenu() {
     const menu = document.getElementById('zen-table-toolbar-menu');
     const btn = document.querySelector('.ql-toolbar button.ql-table');
     if (menu) menu.style.display = 'none';
     if (btn) btn.classList.remove('ql-active');
+}
+
+function executeTableToolbarAction(action, savedRange) {
+    restoreEditorSelectionRange(savedRange);
+
+    if (action === 'insert-table') {
+        if (typeof createDefaultTable === 'function') createDefaultTable();
+        else {
+            const tableModule = quill.getModule('table');
+            if (tableModule) tableModule.insertTable(3, 3);
+        }
+    } else if (action === 'insert-row') {
+        if (typeof tableInsertRowBelowSafe === 'function') tableInsertRowBelowSafe();
+        else {
+            const tableModule = quill.getModule('table');
+            if (tableModule) tableModule.insertRowBelow();
+        }
+    } else if (action === 'delete-row') {
+        if (typeof tableDeleteRowSafe === 'function') tableDeleteRowSafe();
+        else {
+            const tableModule = quill.getModule('table');
+            if (tableModule) tableModule.deleteRow();
+        }
+    } else if (action === 'insert-col') {
+        if (typeof tableInsertColumnRightSafe === 'function') tableInsertColumnRightSafe();
+        else {
+            const tableModule = quill.getModule('table');
+            if (tableModule) tableModule.insertColumnRight();
+        }
+    } else if (action === 'delete-col') {
+        if (typeof tableDeleteColumnSafe === 'function') tableDeleteColumnSafe();
+        else {
+            const tableModule = quill.getModule('table');
+            if (tableModule) tableModule.deleteColumn();
+        }
+    }
 }
 
 function toggleTableToolbarMenu() {
@@ -2688,89 +2770,271 @@ function toggleTableToolbarMenu() {
         return;
     }
 
-    const isOpen = menu.style.display === 'block';
-    if (isOpen) {
+    if (menu.style.display === 'block') {
         closeTableToolbarMenu();
         return;
     }
+    closeAlignToolbarMenu();
+    closeListToolbarMenu();
 
-    const curSel = quill.getSelection()
-        || (quill.selection && quill.selection.savedRange)
-        || (typeof lastValidTextSelection !== 'undefined' ? lastValidTextSelection : null);
-    if (curSel) {
-        pendingTableToolbarRange = { index: curSel.index, length: curSel.length };
+    const curSel = getCurrentEditorSelectionFallback();
+    const savedRange = curSel ? { index: curSel.index, length: curSel.length } : null;
+    pendingTableToolbarRange = savedRange;
+
+    if (isMobileToolbarPopupMode()) {
+        btn.classList.add('ql-active');
+        window.openZenMobileMenuPopup('table', menu, savedRange, (action, range) => {
+            executeTableToolbarAction(action, range);
+        });
+        return;
     }
 
-    const rect = btn.getBoundingClientRect();
-    menu.style.display = 'block';
-    const menuWidth = menu.offsetWidth || 210;
-    const left = Math.max(8, Math.min(rect.left, window.innerWidth - menuWidth - 8));
-    const top = Math.min(rect.bottom + 6, window.innerHeight - (menu.offsetHeight || 220) - 8);
-    menu.style.left = `${left}px`;
-    menu.style.top = `${top}px`;
+    positionToolbarDropdownMenu(menu, btn, 214, 220);
     btn.classList.add('ql-active');
 }
 
-(function bindTableToolbarMenuEvents() {
-    const menu = document.getElementById('zen-table-toolbar-menu');
-    if (!menu) return;
-
-    menu.addEventListener('click', (e) => {
-        const item = e.target.closest('[data-table-action]');
-        if (!item) return;
-        const action = item.dataset.tableAction;
-        const savedRange = pendingTableToolbarRange;
-        closeTableToolbarMenu();
-
-        if (savedRange) {
-            try {
-                quill.setSelection(savedRange.index, savedRange.length, Quill.sources.SILENT);
-            } catch (_) {}
+function updateAlignButtonState() {
+    const btn = document.querySelector('.ql-toolbar button.ql-align-menu');
+    if (!btn) return;
+    let curAlign = '';
+    try {
+        const range = quill.getSelection() || (quill.selection && quill.selection.savedRange);
+        if (range) {
+            const fmt = quill.getFormat(range);
+            curAlign = fmt && fmt.align ? String(fmt.align) : '';
         }
+    } catch (_) {}
+    const iconClassMap = {
+        '': 'fa-align-left',
+        'center': 'fa-align-center',
+        'right': 'fa-align-right',
+        'justify': 'fa-align-justify'
+    };
+    const iconEl = btn.querySelector('i');
+    if (iconEl) {
+        iconEl.className = `fa-solid ${iconClassMap[curAlign] || 'fa-align-left'}`;
+    }
+    const menu = document.getElementById('zen-align-toolbar-menu');
+    const isOpen = menu && menu.style.display === 'block';
+    btn.classList.toggle('ql-active', Boolean(curAlign) || isOpen);
+}
 
-        if (action === 'insert-table') {
-            if (typeof createDefaultTable === 'function') createDefaultTable();
-            else {
-                const tableModule = quill.getModule('table');
-                if (tableModule) tableModule.insertTable(3, 3);
-            }
-        } else if (action === 'insert-row') {
-            if (typeof tableInsertRowBelowSafe === 'function') tableInsertRowBelowSafe();
-            else {
-                const tableModule = quill.getModule('table');
-                if (tableModule) tableModule.insertRowBelow();
-            }
-        } else if (action === 'delete-row') {
-            if (typeof tableDeleteRowSafe === 'function') tableDeleteRowSafe();
-            else {
-                const tableModule = quill.getModule('table');
-                if (tableModule) tableModule.deleteRow();
-            }
-        } else if (action === 'insert-col') {
-            if (typeof tableInsertColumnRightSafe === 'function') tableInsertColumnRightSafe();
-            else {
-                const tableModule = quill.getModule('table');
-                if (tableModule) tableModule.insertColumnRight();
-            }
-        } else if (action === 'delete-col') {
-            if (typeof tableDeleteColumnSafe === 'function') tableDeleteColumnSafe();
-            else {
-                const tableModule = quill.getModule('table');
-                if (tableModule) tableModule.deleteColumn();
-            }
+function closeAlignToolbarMenu() {
+    const menu = document.getElementById('zen-align-toolbar-menu');
+    if (menu) menu.style.display = 'none';
+    updateAlignButtonState();
+}
+
+function executeAlignToolbarAction(alignAction, savedRange) {
+    restoreEditorSelectionRange(savedRange);
+    if (!quill.getSelection()) {
+        const fallbackIdx = Math.max(0, quill.getLength() - 1);
+        quill.setSelection(fallbackIdx, 0, Quill.sources.SILENT);
+    }
+    const alignVal = alignAction ? alignAction : false;
+    quill.format('align', alignVal, Quill.sources.USER);
+    updateAlignButtonState();
+}
+
+function toggleAlignToolbarMenu() {
+    const menu = document.getElementById('zen-align-toolbar-menu');
+    const btn = document.querySelector('.ql-toolbar button.ql-align-menu');
+    if (!menu || !btn) return;
+
+    if (menu.style.display === 'block') {
+        closeAlignToolbarMenu();
+        return;
+    }
+    closeTableToolbarMenu();
+    closeListToolbarMenu();
+
+    const curSel = getCurrentEditorSelectionFallback();
+    const savedRange = curSel ? { index: curSel.index, length: curSel.length } : null;
+    pendingAlignToolbarRange = savedRange;
+
+    let curAlign = '';
+    try {
+        if (curSel) {
+            const fmt = quill.getFormat(curSel);
+            curAlign = fmt && fmt.align ? String(fmt.align) : '';
         }
+    } catch (_) {}
+    menu.querySelectorAll('[data-align-action]').forEach((item) => {
+        item.classList.toggle('is-active', item.dataset.alignAction === curAlign);
     });
+
+    if (isMobileToolbarPopupMode()) {
+        btn.classList.add('ql-active');
+        window.openZenMobileMenuPopup('align', menu, savedRange, (alignAction, range) => {
+            executeAlignToolbarAction(alignAction, range);
+        });
+        return;
+    }
+
+    positionToolbarDropdownMenu(menu, btn, 174, 168);
+    btn.classList.add('ql-active');
+}
+
+function getNormalizedListKind(range) {
+    if (!range) return '';
+    try {
+        const fmt = quill.getFormat(range);
+        const [line] = quill.getLine(range.index);
+        const lineFmt = (line && typeof line.formats === 'function') ? line.formats() : fmt;
+        if (isLineCodeBlock(line, lineFmt)) {
+            const text = line && line.domNode ? (line.domNode.textContent || '') : '';
+            const m = text.match(/^([ \t]*)(\u2610 |\u2611 |\u2022 |\d+\. )/);
+            return (m && m[2]) ? (getCodeBlockPrefixKind(m[2]) || '') : '';
+        }
+        const cur = fmt.list || lineFmt.list || '';
+        if (cur === 'checked' || cur === 'unchecked' || cur === 'check') return 'check';
+        if (cur === 'ordered' || cur === 'bullet') return cur;
+    } catch (_) {}
+    return '';
+}
+
+function updateListMenuButtonState() {
+    const btn = document.querySelector('.ql-toolbar button.ql-list-menu');
+    if (!btn) return;
+    const range = quill.getSelection() || (quill.selection && quill.selection.savedRange);
+    const curKind = getNormalizedListKind(range);
+    const iconClassMap = {
+        'check': 'fa-list-check',
+        'ordered': 'fa-list-ol',
+        'bullet': 'fa-list-ul'
+    };
+    const iconEl = btn.querySelector('i');
+    if (iconEl) {
+        iconEl.className = `fa-solid ${iconClassMap[curKind] || 'fa-list-check'}`;
+    }
+    const menu = document.getElementById('zen-list-toolbar-menu');
+    const isOpen = menu && menu.style.display === 'block';
+    btn.classList.toggle('ql-active', Boolean(curKind) || isOpen);
+}
+
+function closeListToolbarMenu() {
+    const menu = document.getElementById('zen-list-toolbar-menu');
+    if (menu) menu.style.display = 'none';
+    updateListMenuButtonState();
+}
+
+function executeListToolbarAction(action, savedRange) {
+    restoreEditorSelectionRange(savedRange);
+    applyListFormat(quill, action);
+    updateListMenuButtonState();
+}
+
+function toggleListToolbarMenu() {
+    const menu = document.getElementById('zen-list-toolbar-menu');
+    const btn = document.querySelector('.ql-toolbar button.ql-list-menu');
+    if (!menu || !btn) return;
+
+    if (menu.style.display === 'block') {
+        closeListToolbarMenu();
+        return;
+    }
+    closeTableToolbarMenu();
+    closeAlignToolbarMenu();
+
+    const curSel = getCurrentEditorSelectionFallback();
+    const savedRange = curSel ? { index: curSel.index, length: curSel.length } : null;
+    pendingListToolbarRange = savedRange;
+
+    const curKind = getNormalizedListKind(curSel);
+    menu.querySelectorAll('[data-list-action]').forEach((item) => {
+        item.classList.toggle('is-active', item.dataset.listAction === curKind);
+    });
+
+    if (isMobileToolbarPopupMode()) {
+        btn.classList.add('ql-active');
+        window.openZenMobileMenuPopup('list', menu, savedRange, (action, range) => {
+            executeListToolbarAction(action, range);
+        });
+        return;
+    }
+
+    positionToolbarDropdownMenu(menu, btn, 176, 134);
+    btn.classList.add('ql-active');
+}
+
+function closeAllToolbarMenus() {
+    closeTableToolbarMenu();
+    closeAlignToolbarMenu();
+    closeListToolbarMenu();
+}
+
+(function bindToolbarDropdownMenuEvents() {
+    const tableMenu = document.getElementById('zen-table-toolbar-menu');
+    const alignMenu = document.getElementById('zen-align-toolbar-menu');
+    const listMenu = document.getElementById('zen-list-toolbar-menu');
+
+    if (tableMenu) {
+        tableMenu.addEventListener('click', (e) => {
+            const item = e.target.closest('[data-table-action]');
+            if (!item) return;
+            const action = item.dataset.tableAction;
+            const savedRange = pendingTableToolbarRange;
+            closeTableToolbarMenu();
+            executeTableToolbarAction(action, savedRange);
+        });
+    }
+
+    if (alignMenu) {
+        alignMenu.addEventListener('click', (e) => {
+            const item = e.target.closest('[data-align-action]');
+            if (!item) return;
+            const alignAction = item.dataset.alignAction || '';
+            const savedRange = pendingAlignToolbarRange;
+            closeAlignToolbarMenu();
+            executeAlignToolbarAction(alignAction, savedRange);
+        });
+    }
+
+    if (listMenu) {
+        listMenu.addEventListener('click', (e) => {
+            const item = e.target.closest('[data-list-action]');
+            if (!item) return;
+            const action = item.dataset.listAction;
+            const savedRange = pendingListToolbarRange;
+            closeListToolbarMenu();
+            executeListToolbarAction(action, savedRange);
+        });
+    }
+
+    const syncToolbarMenuButtonStates = () => {
+        updateAlignButtonState();
+        updateListMenuButtonState();
+    };
+    quill.on('selection-change', syncToolbarMenuButtonStates);
+    quill.on('text-change', syncToolbarMenuButtonStates);
 
     document.addEventListener('click', (e) => {
-        if (menu.style.display !== 'block') return;
-        if (e.target.closest('#zen-table-toolbar-menu') || e.target.closest('.ql-toolbar button.ql-table')) return;
-        closeTableToolbarMenu();
+        if (tableMenu && tableMenu.style.display === 'block' &&
+            !e.target.closest('#zen-table-toolbar-menu') &&
+            !e.target.closest('.ql-toolbar button.ql-table')) {
+            closeTableToolbarMenu();
+        }
+        if (alignMenu && alignMenu.style.display === 'block' &&
+            !e.target.closest('#zen-align-toolbar-menu') &&
+            !e.target.closest('.ql-toolbar button.ql-align-menu')) {
+            closeAlignToolbarMenu();
+        }
+        if (listMenu && listMenu.style.display === 'block' &&
+            !e.target.closest('#zen-list-toolbar-menu') &&
+            !e.target.closest('.ql-toolbar button.ql-list-menu')) {
+            closeListToolbarMenu();
+        }
     });
-    window.addEventListener('resize', closeTableToolbarMenu, { passive: true });
+    window.addEventListener('resize', closeAllToolbarMenus, { passive: true });
 })();
 
 window.toggleTableToolbarMenu = toggleTableToolbarMenu;
 window.closeTableToolbarMenu = closeTableToolbarMenu;
+window.toggleAlignToolbarMenu = toggleAlignToolbarMenu;
+window.closeAlignToolbarMenu = closeAlignToolbarMenu;
+window.toggleListToolbarMenu = toggleListToolbarMenu;
+window.closeListToolbarMenu = closeListToolbarMenu;
+window.closeAllToolbarMenus = closeAllToolbarMenus;
 
 // 🎯 [V1.9.0] 전용 Zen 동영상 삽입 모달 (브라우저 기본 prompt() 제거 + 이모지 없는 깔끔한 H3 제목)
 let pendingVideoModalRange = null;
@@ -3102,8 +3366,12 @@ document.addEventListener("keydown", (e) => {
         }
 
         const tableToolbarMenu = document.getElementById("zen-table-toolbar-menu");
-        if (tableToolbarMenu && tableToolbarMenu.style.display === "block") {
-            closeTableToolbarMenu();
+        const alignToolbarMenu = document.getElementById("zen-align-toolbar-menu");
+        const listToolbarMenu = document.getElementById("zen-list-toolbar-menu");
+        if ((tableToolbarMenu && tableToolbarMenu.style.display === "block") ||
+            (alignToolbarMenu && alignToolbarMenu.style.display === "block") ||
+            (listToolbarMenu && listToolbarMenu.style.display === "block")) {
+            closeAllToolbarMenus();
             return;
         }
 
@@ -3667,8 +3935,57 @@ document.body.appendChild(zenOverlay);
 
 const zenPopup = zenOverlay.querySelector('#zen-mobile-popup');
 let activeQuillPicker = null;
+let activeMobileMenuState = null;
 
-// 1. 툴바 버튼을 누를 때
+function blurMobileEditorForPopup() {
+    if (document.activeElement && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+    }
+    if (window.quill && typeof quill.blur === 'function') {
+        quill.blur();
+    }
+    setTimeout(() => {
+        if (document.activeElement && typeof document.activeElement.blur === 'function') {
+            document.activeElement.blur();
+        }
+        if (window.quill && typeof quill.blur === 'function') {
+            quill.blur();
+        }
+    }, 0);
+}
+
+function openZenMobileMenuPopup(menuType, sourceMenuEl, savedRange, onSelect) {
+    if (!sourceMenuEl) return;
+    const wasOpen = zenOverlay.style.display === 'block';
+    if (activeQuillPicker) {
+        activeQuillPicker.classList.remove('ql-expanded');
+        activeQuillPicker = null;
+    }
+
+    const clonedRange = savedRange ? { index: savedRange.index, length: savedRange.length } : null;
+    if (clonedRange && clonedRange.length > 0) {
+        activeMenuSelection = { index: clonedRange.index, length: clonedRange.length };
+    } else {
+        activeMenuSelection = null;
+    }
+
+    blurMobileEditorForPopup();
+
+    activeMobileMenuState = {
+        type: menuType,
+        savedRange: clonedRange,
+        onSelect: onSelect
+    };
+    zenPopup.innerHTML = sourceMenuEl.innerHTML;
+    zenPopup.className = `zen-mobile-toolbar-menu is-${menuType}`;
+    zenOverlay.style.display = 'block';
+    if (!wasOpen) {
+        history.pushState({ modal: 'zen-picker' }, '');
+    }
+}
+window.openZenMobileMenuPopup = openZenMobileMenuPopup;
+
+// 1. 툴바 버튼을 누를 때 (색상 · 배경색 · 제목 크기 Picker)
 document.querySelector('.ql-toolbar').addEventListener('click', (e) => {
     // PC 화면에서는 작동하지 않음 (기존 드롭다운 유지)
     if (window.innerWidth > 768) return;
@@ -3688,21 +4005,9 @@ document.querySelector('.ql-toolbar').addEventListener('click', (e) => {
             }
 
             // 모바일 가상 키보드가 올라와 있다면 포커스 해제하여 내리기
-            if (document.activeElement && typeof document.activeElement.blur === 'function') {
-                document.activeElement.blur();
-            }
-            if (window.quill && typeof quill.blur === 'function') {
-                quill.blur();
-            }
-            setTimeout(() => {
-                if (document.activeElement && typeof document.activeElement.blur === 'function') {
-                    document.activeElement.blur();
-                }
-                if (window.quill && typeof quill.blur === 'function') {
-                    quill.blur();
-                }
-            }, 0);
+            blurMobileEditorForPopup();
 
+            activeMobileMenuState = null;
             activeQuillPicker = picker;
             const options = picker.querySelector('.ql-picker-options');
 
@@ -3718,8 +4023,29 @@ document.querySelector('.ql-toolbar').addEventListener('click', (e) => {
     }, 10);
 });
 
-// 2. 분리된 팝업 안에서 색상이나 정렬을 선택했을 때
+// 2. 분리된 팝업 안에서 항목 선택 시 (표/정렬/목록 메뉴 및 색상/제목 피커 통합 처리)
 zenPopup.addEventListener('click', (e) => {
+    if (activeMobileMenuState) {
+        const menuItem = e.target.closest('.table-menu-item');
+        if (!menuItem) return;
+        let actionVal = '';
+        if (menuItem.hasAttribute('data-table-action')) {
+            actionVal = menuItem.getAttribute('data-table-action') || '';
+        } else if (menuItem.hasAttribute('data-align-action')) {
+            actionVal = menuItem.getAttribute('data-align-action') || '';
+        } else if (menuItem.hasAttribute('data-list-action')) {
+            actionVal = menuItem.getAttribute('data-list-action') || '';
+        }
+        const state = activeMobileMenuState;
+        activeMobileMenuState = null;
+        activeMenuSelection = null;
+        closeZenPopup(false);
+        if (typeof state.onSelect === 'function') {
+            state.onSelect(actionVal, state.savedRange);
+        }
+        return;
+    }
+
     const item = e.target.closest('.ql-picker-item');
     if (!item || !activeQuillPicker) return;
 
@@ -3753,9 +4079,13 @@ zenOverlay.addEventListener('click', (e) => {
 function closeZenPopup(fromPopstate = false) {
     if (zenOverlay.style.display === 'none') return;
     zenOverlay.style.display = 'none';
+    activeMobileMenuState = null;
     if (activeQuillPicker) {
         activeQuillPicker.classList.remove('ql-expanded'); // 툴바 원본도 같이 닫아줌
         activeQuillPicker = null;
+    }
+    if (typeof closeAllToolbarMenus === 'function') {
+        closeAllToolbarMenus();
     }
     if (!fromPopstate && window.innerWidth <= 768) {
         if (window.history.state && window.history.state.modal === 'zen-picker') {

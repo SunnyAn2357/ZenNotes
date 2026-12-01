@@ -14,31 +14,31 @@
     <script>window.ZEN_ROOT_DRIVE_LABEL = 'ZenNotes(Z:)'; window.ZEN_DESKTOP_ONLY = false;</script>
 
     <!-- ADS 파비콘 및 iOS 홈 화면 아이콘 풀세트 (GitHub Pages ./ 상대경로) -->
-    <link rel="icon" href="./favicon.ico?v=1.11.3" sizes="48x48">
-    <link rel="icon" href="./favicon.svg?v=1.11.3" type="image/svg+xml">
-    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png?v=1.11.3">
-    <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png?v=1.11.3">
-    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=1.11.3">
+    <link rel="icon" href="./favicon.ico?v=1.11.4" sizes="48x48">
+    <link rel="icon" href="./favicon.svg?v=1.11.4" type="image/svg+xml">
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png?v=1.11.4">
+    <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png?v=1.11.4">
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=1.11.4">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="ZenNotes">
-    <link rel="manifest" href="./manifest.json?v=1.11.3">
+    <link rel="manifest" href="./manifest.json?v=1.11.4">
 
     <link rel="stylesheet" href="lib/pretendard/pretendard.css" />
-    <link rel="stylesheet" href="lib/fonts/code-fonts.css?v=1.11.3" />
+    <link rel="stylesheet" href="lib/fonts/code-fonts.css?v=1.11.4" />
     <link rel="stylesheet" href="lib/fontawesome/css/all.min.css">
     <link rel="stylesheet" href="lib/highlight/atom-one-dark.min.css">
     <link href="lib/quill/quill.snow.css" rel="stylesheet">
     <!-- [V4.9.0] pdf.js 4.10.38 (CVE-2024-4367 패치) - 로컬 번들(외부 CDN 차단) -->
     <script type="module">import * as pdfjsLib from "./lib/pdfjs/pdf.min.mjs"; window.pdfjsLib = pdfjsLib;</script>
     <script src="lib/highlight/highlight.min.js"></script>
-    <script src="lib/highlight/highlight-extra-langs.min.js?v=1.11.3"></script>
+    <script src="lib/highlight/highlight-extra-langs.min.js?v=1.11.4"></script>
     <script src="lib/quill/quill.js"></script>
     <script src="lib/html2pdf/html2pdf.bundle.min.js"></script>
     <script src="lib/filesaver/FileSaver.min.js"></script>
 
-    <link rel="stylesheet" href="css/main.css?v=1.11.3">
-    <link rel="stylesheet" href="css/mobile.css?v=1.11.3">
+    <link rel="stylesheet" href="css/main.css?v=1.11.4">
+    <link rel="stylesheet" href="css/mobile.css?v=1.11.4">
 
 </head>
 
@@ -1037,7 +1037,7 @@
             <div class="zen-settings-footer">
                 <div class="zen-settings-app-badge">
                     <i class="fa-solid fa-note-sticky"></i>
-                    <span>ZenNotes V1.11.3</span>
+                    <span>ZenNotes V1.11.4</span>
                 </div>
                 <button type="button" class="zen-settings-done-btn" onclick="closeSettingsModal()">
                     닫기
@@ -1132,6 +1132,38 @@
         <div class="table-menu-item text-danger" data-table-action="delete-col">
             <span class="zen-tm-label"><i class="fa-solid fa-minus"></i> 현재 열 삭제</span>
             <span class="zen-tm-shortcut">Alt+←</span>
+        </div>
+    </div>
+
+    <!-- [V1.11.4] 에디터 툴바 '문단 정렬' 통합 드롭다운 팝오버 메뉴 -->
+    <div id="zen-align-toolbar-menu" class="table-context-menu zen-table-toolbar-menu" style="display: none;" onclick="event.stopPropagation()">
+        <div class="table-menu-item" data-align-action="">
+            <span class="zen-tm-label"><i class="fa-solid fa-align-left"></i> 왼쪽 정렬</span>
+        </div>
+        <div class="table-menu-item" data-align-action="center">
+            <span class="zen-tm-label"><i class="fa-solid fa-align-center"></i> 가운데 정렬</span>
+        </div>
+        <div class="table-menu-item" data-align-action="right">
+            <span class="zen-tm-label"><i class="fa-solid fa-align-right"></i> 오른쪽 정렬</span>
+        </div>
+        <div class="table-menu-item" data-align-action="justify">
+            <span class="zen-tm-label"><i class="fa-solid fa-align-justify"></i> 양쪽 정렬</span>
+        </div>
+    </div>
+
+    <!-- [V1.11.4] 에디터 툴바 '목록(체크/숫자/기호)' 통합 드롭다운 팝오버 메뉴 -->
+    <div id="zen-list-toolbar-menu" class="table-context-menu zen-table-toolbar-menu" style="display: none;" onclick="event.stopPropagation()">
+        <div class="table-menu-item" data-list-action="check">
+            <span class="zen-tm-label"><i class="fa-solid fa-list-check"></i> 체크리스트</span>
+            <span class="zen-tm-shortcut">[ ]</span>
+        </div>
+        <div class="table-menu-item" data-list-action="ordered">
+            <span class="zen-tm-label"><i class="fa-solid fa-list-ol"></i> 글머리 숫자</span>
+            <span class="zen-tm-shortcut">1.</span>
+        </div>
+        <div class="table-menu-item" data-list-action="bullet">
+            <span class="zen-tm-label"><i class="fa-solid fa-list-ul"></i> 글머리 기호</span>
+            <span class="zen-tm-shortcut">-</span>
         </div>
     </div>
 
@@ -1555,20 +1587,20 @@
         </div>
     </div>
 
-    <script src="js/globals.js?v=1.11.3"></script>
-    <script src="js/db.js?v=1.11.3"></script>
-    <script src="js/ui.js?v=1.11.3"></script>
-    <script src="js/editor.js?v=1.11.3"></script>
-    <script src="js/file_manager.js?v=1.11.3"></script>
-    <script src="js/io.js?v=1.11.3"></script>
-    <script src="js/auth.js?v=1.11.3"></script>
-    <script src="js/zen_bridge.js?v=1.11.3"></script>
+    <script src="js/globals.js?v=1.11.4"></script>
+    <script src="js/db.js?v=1.11.4"></script>
+    <script src="js/ui.js?v=1.11.4"></script>
+    <script src="js/editor.js?v=1.11.4"></script>
+    <script src="js/file_manager.js?v=1.11.4"></script>
+    <script src="js/io.js?v=1.11.4"></script>
+    <script src="js/auth.js?v=1.11.4"></script>
+    <script src="js/zen_bridge.js?v=1.11.4"></script>
 
     <script>
         window.addEventListener('load', () => {
             console.log("=========================================");
             console.log("[ZenNotes] 앱 로딩 완료!");
-            console.log("[ZenNotes] 현재 버전: V1.11.3");
+            console.log("[ZenNotes] 현재 버전: V1.11.4");
             console.log("=========================================");
         });
     </script>

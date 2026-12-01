@@ -2404,6 +2404,21 @@ body.light-theme .table-context-menu {
     gap: 14px;
 }
 
+.zen-table-toolbar-menu .table-menu-item.is-active {
+    background: var(--surface-hover);
+    color: var(--accent);
+    font-weight: 700;
+}
+
+.zen-table-toolbar-menu .table-menu-item.is-active i {
+    color: var(--accent);
+}
+
+#zen-align-toolbar-menu,
+#zen-list-toolbar-menu {
+    min-width: 170px;
+}
+
 .zen-tm-label {
     display: inline-flex;
     align-items: center;

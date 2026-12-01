@@ -101,10 +101,10 @@
         /* 당겨서 새로고침 차단 */
 
         /* 🎯 [상단 방어막] 위로 스크롤할 때 상단 메뉴에 제목이 끼이는 것 방지 */
-        scroll-padding-top: calc(110px + env(safe-area-inset-top)) !important;
+        scroll-padding-top: calc(114px + env(safe-area-inset-top)) !important;
 
-        /* 🚀 [하단 방어막 추가!] 브라우저가 자동 스크롤할 때, 하단 툴바(약 45px) 뒤로 커서가 숨지 않도록 60px 여백 강제 확보! */
-        scroll-padding-bottom: 60px !important;
+        /* 🚀 [하단 방어막 추가!] 브라우저가 자동 스크롤할 때, 하단 툴바(약 46px) 뒤로 커서가 숨지 않도록 64px 여백 강제 확보! */
+        scroll-padding-bottom: 64px !important;
     }
 
     .quill-wrapper,
@@ -199,59 +199,59 @@
         scrollbar-width: none;
         /* 파이어폭스 스크롤바 숨김 */
 
-        /* 🎯 [V1.9.4] 모바일 툴바 재조정 (V1.9.2 대비 아이콘 +10%, 간격 +5%) */
-        padding: 6px 10px !important;
-        min-height: 42px !important;
+        /* 🎯 [V1.11.4] 모바일 툴바 전체 크기 +10% 확대 */
+        padding: 7px 11px !important;
+        min-height: 46px !important;
         align-items: center;
-        gap: 7px !important;
+        gap: 8px !important;
         /* 그룹과 그룹 사이 틈 */
     }
 
     /* ===================================================
        🎯 [툴바 아이콘 여백/간격 최종 다이어트 & 정렬]
     =================================================== */
-    /* 🎯 1. 같은 그룹 내부 버튼끼리 2px, 그룹 간 7px */
+    /* 🎯 1. 같은 그룹 내부 버튼끼리 2.5px, 그룹 간 8px */
     .ql-toolbar.ql-snow .ql-formats {
         display: flex;
         align-items: center;
         margin: 0 !important;
-        gap: 2px !important;
+        gap: 2.5px !important;
         flex-wrap: nowrap !important;
         flex-shrink: 0;
     }
 
     .ql-toolbar.ql-snow .ql-formats::after {
-        right: -4px !important;
+        right: -4.5px !important;
     }
 
     .ql-toolbar.ql-snow button {
-        width: 27px !important;
-        height: 27px !important;
-        padding: 4px !important;
-        font-size: 16px !important;
+        width: 30px !important;
+        height: 30px !important;
+        padding: 4.5px !important;
+        font-size: 17.5px !important;
         display: inline-flex !important;
         align-items: center !important;
         justify-content: center !important;
     }
 
     .ql-toolbar.ql-snow button svg {
-        width: 17.5px !important;
-        height: 17.5px !important;
+        width: 19.5px !important;
+        height: 19.5px !important;
         flex-shrink: 0 !important;
     }
 
     .ql-toolbar.ql-snow button i {
-        font-size: 15px !important;
+        font-size: 16.5px !important;
     }
 
     .ql-toolbar.ql-snow .ql-color-picker {
-        width: 28px !important;
-        height: 28px !important;
+        width: 31px !important;
+        height: 31px !important;
     }
 
     .ql-toolbar.ql-snow .ql-color-picker .ql-picker-label {
-        width: 28px !important;
-        height: 28px !important;
+        width: 31px !important;
+        height: 31px !important;
         padding: 0 !important;
         display: inline-flex !important;
         align-items: center !important;
@@ -259,19 +259,19 @@
     }
 
     .ql-toolbar.ql-snow .ql-color-picker .ql-picker-label svg {
-        width: 18.5px !important;
-        height: 18.5px !important;
+        width: 20.5px !important;
+        height: 20.5px !important;
         flex-shrink: 0 !important;
     }
 
     .ql-toolbar.ql-snow .ql-picker.ql-align {
-        width: 27px !important;
-        height: 27px !important;
+        width: 30px !important;
+        height: 30px !important;
     }
 
     .ql-toolbar.ql-snow .ql-picker.ql-align .ql-picker-label {
-        width: 27px !important;
-        height: 27px !important;
+        width: 30px !important;
+        height: 30px !important;
         padding: 0 !important;
         display: inline-flex !important;
         align-items: center !important;
@@ -279,19 +279,19 @@
     }
 
     .ql-toolbar.ql-snow .ql-picker.ql-align .ql-picker-label svg {
-        width: 17.5px !important;
-        height: 17.5px !important;
+        width: 19.5px !important;
+        height: 19.5px !important;
         flex-shrink: 0 !important;
     }
 
     .ql-toolbar.ql-snow .ql-picker.ql-header {
-        width: 68px !important;
-        height: 27px !important;
-        font-size: 13px !important;
+        width: 75px !important;
+        height: 30px !important;
+        font-size: 14.3px !important;
     }
 
     .ql-toolbar.ql-snow .ql-picker.ql-header .ql-picker-label {
-        height: 27px !important;
+        height: 30px !important;
         display: inline-flex !important;
         align-items: center !important;
         padding-left: 5px !important;
@@ -440,6 +440,61 @@
 
     #zen-mobile-popup.ql-header .ql-picker-item:not([data-value])::before {
         content: '본문';
+    }
+
+    /* 🎯 [V1.11.4] 표 · 문단 정렬 · 목록 통합 모바일 중앙 팝업 (표 팝업 외형 통일 + 단축키 숨김) */
+    #zen-mobile-popup.zen-mobile-toolbar-menu {
+        flex-direction: column !important;
+        flex-wrap: nowrap !important;
+        align-items: stretch !important;
+        justify-content: flex-start !important;
+        gap: 2px !important;
+        padding: 6px !important;
+        min-width: 214px;
+        max-width: calc(100vw - 32px);
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+    }
+
+    body.light-theme #zen-mobile-popup.zen-mobile-toolbar-menu {
+        background: #ffffff;
+        border-color: rgba(15, 23, 42, 0.1);
+        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+    }
+
+    #zen-mobile-popup.zen-mobile-toolbar-menu.is-align,
+    #zen-mobile-popup.zen-mobile-toolbar-menu.is-list {
+        min-width: 184px;
+    }
+
+    #zen-mobile-popup.zen-mobile-toolbar-menu .table-menu-item {
+        padding: 10px 12px;
+        border-radius: 8px;
+        font-size: 14px;
+        justify-content: flex-start;
+        gap: 10px;
+    }
+
+    #zen-mobile-popup.zen-mobile-toolbar-menu .table-menu-item i {
+        font-size: 13.5px;
+        width: 18px;
+        text-align: center;
+    }
+
+    #zen-mobile-popup.zen-mobile-toolbar-menu .table-menu-item.is-active {
+        background: var(--surface-hover);
+        color: var(--accent);
+        font-weight: 700;
+    }
+
+    #zen-mobile-popup.zen-mobile-toolbar-menu .table-menu-item.is-active i {
+        color: var(--accent);
+    }
+
+    #zen-mobile-popup.zen-mobile-toolbar-menu .zen-tm-shortcut {
+        display: none !important;
     }
 
     /*------------- 모바일 팝업 설정 끝 -------------------- */
