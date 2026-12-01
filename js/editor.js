@@ -1328,8 +1328,11 @@ function openLinkInsertModal(opts = {}) {
 
     modal.style.display = 'flex';
     history.pushState({ modal: 'link-insert' }, '');
+    if (typeof window.dismissMobileKeyboardForModal === 'function') {
+        window.dismissMobileKeyboardForModal();
+    }
     setTimeout(() => {
-        if (urlInp) {
+        if (!(typeof window.isMobileNoAutoFocus === 'function' && window.isMobileNoAutoFocus()) && urlInp) {
             urlInp.focus();
             if (isEditMode) urlInp.select();
         }
@@ -1350,9 +1353,11 @@ function closeLinkInsertModal(fromPopstate = false) {
     if (pendingLinkModalRange) {
         const r = pendingLinkModalRange;
         pendingLinkModalRange = null;
-        setTimeout(() => {
-            quill.setSelection(r.index, r.length, Quill.sources.USER);
-        }, 20);
+        if (!(typeof window.isMobileNoAutoFocus === 'function' && window.isMobileNoAutoFocus())) {
+            setTimeout(() => {
+                quill.setSelection(r.index, r.length, Quill.sources.USER);
+            }, 20);
+        }
     }
 }
 
@@ -1360,9 +1365,10 @@ function submitLinkInsertModal() {
     const urlInp = document.getElementById('link-modal-url-input');
     const textInp = document.getElementById('link-modal-text-input');
     const rawUrl = urlInp ? urlInp.value.trim() : '';
+    const isMobile = typeof window.isMobileNoAutoFocus === 'function' && window.isMobileNoAutoFocus();
     if (!rawUrl) {
         if (typeof showToast === 'function') showToast('연결할 주소 또는 파일/폴더 경로를 입력하세요.');
-        if (urlInp) urlInp.focus();
+        if (!isMobile && urlInp) urlInp.focus();
         return;
     }
 
@@ -1380,32 +1386,33 @@ function submitLinkInsertModal() {
     pendingLinkModalIsEdit = false;
     closeLinkInsertModal();
 
+    const selSource = isMobile ? Quill.sources.SILENT : Quill.sources.USER;
     if (isEdit && r.length > 0) {
         quill.deleteText(r.index, r.length, Quill.sources.USER);
         quill.insertText(r.index, customText, 'link', cleanUrl, Quill.sources.USER);
-        quill.setSelection(r.index + customText.length, 0, Quill.sources.USER);
+        if (!isMobile) quill.setSelection(r.index + customText.length, 0, selSource);
         quill.format('link', false, Quill.sources.SILENT);
     } else if (hasSel) {
-        quill.setSelection(r.index, r.length, Quill.sources.SILENT);
         quill.formatText(r.index, r.length, 'link', cleanUrl, Quill.sources.USER);
-        quill.setSelection(r.index + r.length, 0, Quill.sources.USER);
+        if (!isMobile) quill.setSelection(r.index + r.length, 0, selSource);
     } else {
         quill.insertText(r.index, customText, 'link', cleanUrl, Quill.sources.USER);
         const afterIdx = r.index + customText.length;
         quill.insertText(afterIdx, ' ', { link: false }, Quill.sources.USER);
-        quill.setSelection(afterIdx + 1, 0, Quill.sources.USER);
+        if (!isMobile) quill.setSelection(afterIdx + 1, 0, selSource);
         quill.format('link', false, Quill.sources.SILENT);
     }
 }
 
 function unlinkFromLinkModal() {
     const r = pendingLinkModalRange;
+    const isMobile = typeof window.isMobileNoAutoFocus === 'function' && window.isMobileNoAutoFocus();
     pendingLinkModalRange = null;
     pendingLinkModalIsEdit = false;
     closeLinkInsertModal();
     if (r && r.length > 0) {
         quill.formatText(r.index, r.length, 'link', false, Quill.sources.USER);
-        quill.setSelection(r.index + r.length, 0, Quill.sources.USER);
+        if (!isMobile) quill.setSelection(r.index + r.length, 0, Quill.sources.USER);
         if (typeof showToast === 'function') showToast('하이퍼링크가 해제되었습니다.');
     }
 }
@@ -3070,8 +3077,11 @@ function openVideoInsertModal() {
 
     modal.style.display = 'flex';
     history.pushState({ modal: 'video-insert' }, '');
+    if (typeof window.dismissMobileKeyboardForModal === 'function') {
+        window.dismissMobileKeyboardForModal();
+    }
     setTimeout(() => {
-        if (urlInp) urlInp.focus();
+        if (!(typeof window.isMobileNoAutoFocus === 'function' && window.isMobileNoAutoFocus()) && urlInp) urlInp.focus();
     }, 40);
 }
 
@@ -3108,11 +3118,13 @@ function closeVideoInsertModal(fromPopstate = false) {
     if (pendingVideoModalRange) {
         const r = pendingVideoModalRange;
         pendingVideoModalRange = null;
-        setTimeout(() => {
-            try {
-                quill.setSelection(r.index, r.length, Quill.sources.USER);
-            } catch (_) {}
-        }, 20);
+        if (!(typeof window.isMobileNoAutoFocus === 'function' && window.isMobileNoAutoFocus())) {
+            setTimeout(() => {
+                try {
+                    quill.setSelection(r.index, r.length, Quill.sources.USER);
+                } catch (_) {}
+            }, 20);
+        }
     }
 }
 
@@ -3120,10 +3132,11 @@ function submitVideoInsertModal() {
     const urlInp = document.getElementById('video-modal-url-input');
     const titleInp = document.getElementById('video-modal-title-input');
     const input = urlInp ? urlInp.value.trim() : '';
+    const isMobile = typeof window.isMobileNoAutoFocus === 'function' && window.isMobileNoAutoFocus();
 
     if (!input) {
         if (typeof showToast === 'function') showToast('동영상 주소 또는 iframe 코드를 입력하세요.');
-        if (urlInp) urlInp.focus();
+        if (!isMobile && urlInp) urlInp.focus();
         return;
     }
 
@@ -3158,7 +3171,7 @@ function submitVideoInsertModal() {
         videoTitle = '첨부된 동영상';
     }
 
-    const r = pendingVideoModalRange || quill.getSelection(true) || { index: Math.max(0, quill.getLength() - 1), length: 0 };
+    const r = pendingVideoModalRange || (!isMobile ? quill.getSelection(true) : getCurrentEditorSelectionFallback()) || { index: Math.max(0, quill.getLength() - 1), length: 0 };
     pendingVideoModalRange = null;
     closeVideoInsertModal();
 
@@ -3168,7 +3181,9 @@ function submitVideoInsertModal() {
     const nextIndex = r.index + videoTitle.length + 1;
     quill.insertEmbed(nextIndex, 'video', url, Quill.sources.USER);
     quill.insertText(nextIndex + 1, '\n', Quill.sources.USER);
-    quill.setSelection(nextIndex + 2, Quill.sources.SILENT);
+    if (!isMobile) {
+        quill.setSelection(nextIndex + 2, Quill.sources.SILENT);
+    }
 
     triggerAutoSave();
     showToast('동영상이 삽입되었습니다.');
@@ -4546,6 +4561,9 @@ function initZenCodeLanguagePopover() {
         renderLanguageList('');
         positionPopover(selectEl);
 
+        if (typeof window.dismissMobileKeyboardForModal === 'function') {
+            window.dismissMobileKeyboardForModal();
+        }
         if ((window.innerWidth || 1024) > 768) {
             requestAnimationFrame(() => {
                 if (isOpen()) searchInput.focus({ preventScroll: true });
@@ -4914,18 +4932,23 @@ function switchSpecTab(tabNum) {
 
 function insertSpecialChar(ch) {
     if (!ch || !quill) return;
-    quill.focus();
+    const isMobile = typeof window.isMobileNoAutoFocus === 'function' && window.isMobileNoAutoFocus();
+    if (!isMobile) {
+        quill.focus();
+    }
     let index = 0;
     if (savedSpecialCharRange && typeof savedSpecialCharRange.index === 'number') {
         index = savedSpecialCharRange.index;
     } else {
-        const curSel = quill.getSelection();
-        index = curSel ? curSel.index : quill.getLength() - 1;
+        const curSel = getCurrentEditorSelectionFallback();
+        index = curSel ? curSel.index : Math.max(0, quill.getLength() - 1);
     }
 
     quill.insertText(index, ch, Quill.sources.USER);
     savedSpecialCharRange = { index: index + ch.length, length: 0 };
-    quill.setSelection(savedSpecialCharRange.index, 0, Quill.sources.SILENT);
+    if (!isMobile) {
+        quill.setSelection(savedSpecialCharRange.index, 0, Quill.sources.SILENT);
+    }
 
     recentSpecialChars = [ch, ...recentSpecialChars.filter(c => c !== ch)];
     if (recentSpecialChars.length > MAX_RECENT_CHARS) {
@@ -4940,7 +4963,13 @@ function insertSpecialChar(ch) {
 }
 
 function openSpecialCharModal() {
-    savedSpecialCharRange = quill.getSelection();
+    const curSel = getCurrentEditorSelectionFallback();
+    savedSpecialCharRange = curSel
+        ? { index: curSel.index, length: curSel.length }
+        : { index: Math.max(0, quill.getLength() - 1), length: 0 };
+    if (typeof window.dismissMobileKeyboardForModal === 'function') {
+        window.dismissMobileKeyboardForModal();
+    }
     const modal = document.getElementById('special-char-modal');
     if (!modal) return;
     modal.style.display = 'flex';
@@ -4962,7 +4991,7 @@ function closeSpecialCharModal(fromPopstate = false) {
             history.back();
         }
     }
-    if (quill) {
+    if (quill && !(typeof window.isMobileNoAutoFocus === 'function' && window.isMobileNoAutoFocus())) {
         quill.focus();
         if (savedSpecialCharRange) {
             quill.setSelection(savedSpecialCharRange.index, 0);

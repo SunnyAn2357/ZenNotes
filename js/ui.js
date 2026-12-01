@@ -2,6 +2,27 @@ function generateSyncId() {
   return Date.now().toString(36) + Math.random().toString(36).substring(2);
 }
 
+function isMobileNoAutoFocus() {
+  return !window.ZEN_DESKTOP_ONLY && window.innerWidth <= 768;
+}
+
+function dismissMobileKeyboardForModal() {
+  if (!isMobileNoAutoFocus()) return;
+  const blurNow = () => {
+    if (document.activeElement && typeof document.activeElement.blur === "function") {
+      document.activeElement.blur();
+    }
+    if (window.quill && typeof window.quill.blur === "function") {
+      window.quill.blur();
+    }
+  };
+  blurNow();
+  setTimeout(blurNow, 0);
+}
+
+window.isMobileNoAutoFocus = isMobileNoAutoFocus;
+window.dismissMobileKeyboardForModal = dismissMobileKeyboardForModal;
+
 function toggleMemoMenu(e) {
   e.stopPropagation();
   const currentWrap = e.target.closest(".memo-actions-wrap");
@@ -967,6 +988,7 @@ async function sha256Hex(text) {
 let appLockLiveCheckSeq = 0;
 
 function focusAppLockInputNow() {
+  if (isMobileNoAutoFocus()) return;
   if (!isAppScreenLocked() || isAppLockSetupModalOpen()) return;
   const input = document.getElementById("app-lock-input");
   if (input && document.activeElement !== input) {
@@ -1053,6 +1075,7 @@ function initAppLockFocusTrap() {
   overlay.dataset.focusTrapReady = "true";
 
   const handleLockSurfaceMouseDown = (e) => {
+    if (isMobileNoAutoFocus()) return;
     if (!isAppScreenLocked() || isAppLockSetupModalOpen()) return;
     if (e.target && e.target.closest("#app-lock-input, #app-lock-submit-btn")) {
       return;
@@ -1064,18 +1087,21 @@ function initAppLockFocusTrap() {
   overlay.addEventListener("pointerdown", handleLockSurfaceMouseDown);
   overlay.addEventListener("mousedown", handleLockSurfaceMouseDown);
   overlay.addEventListener("click", (e) => {
+    if (isMobileNoAutoFocus()) return;
     if (!isAppScreenLocked() || isAppLockSetupModalOpen()) return;
     if (e.target && e.target.closest("#app-lock-submit-btn")) return;
     focusAppLockInputNow();
   });
 
   window.addEventListener("focus", () => {
+    if (isMobileNoAutoFocus()) return;
     if (isAppScreenLocked() && !isAppLockSetupModalOpen()) {
       setTimeout(focusAppLockInputNow, 20);
     }
   });
 
   document.addEventListener("focusin", (e) => {
+    if (isMobileNoAutoFocus()) return;
     if (!isAppScreenLocked() || isAppLockSetupModalOpen()) return;
     if (e.target && e.target.closest("#app-lock-input, #app-lock-submit-btn")) return;
     focusAppLockInputNow();
@@ -1092,9 +1118,13 @@ function lockAppScreen(reason = "auto") {
   window.__zenAppScreenLocked = true;
 
   if (alreadyOpen) {
-    requestNativeWebViewFocus();
-    focusAppLockInputNow();
-    setTimeout(focusAppLockInputNow, 40);
+    if (isMobileNoAutoFocus()) {
+      dismissMobileKeyboardForModal();
+    } else {
+      requestNativeWebViewFocus();
+      focusAppLockInputNow();
+      setTimeout(focusAppLockInputNow, 40);
+    }
     return;
   }
 
@@ -1135,11 +1165,15 @@ function lockAppScreen(reason = "auto") {
 
   overlay.style.display = "flex";
   initAppLockFocusTrap();
-  requestNativeWebViewFocus();
-  if (input) {
-    input.focus();
-    requestAnimationFrame(focusAppLockInputNow);
-    setTimeout(focusAppLockInputNow, 60);
+  if (isMobileNoAutoFocus()) {
+    dismissMobileKeyboardForModal();
+  } else {
+    requestNativeWebViewFocus();
+    if (input) {
+      input.focus();
+      requestAnimationFrame(focusAppLockInputNow);
+      setTimeout(focusAppLockInputNow, 60);
+    }
   }
 }
 
@@ -1320,18 +1354,22 @@ function openAppLockSetupModal(mode = "setup") {
     history.pushState({ modal: "app-lock-setup" }, "");
   }
 
-  const focusSetupField = () => {
-    if ((mode === "setup" || mode === "masterReset") && newInput) {
-      newInput.focus();
-    } else if (currentInput) {
-      currentInput.focus();
+  if (isMobileNoAutoFocus()) {
+    dismissMobileKeyboardForModal();
+  } else {
+    const focusSetupField = () => {
+      if ((mode === "setup" || mode === "masterReset") && newInput) {
+        newInput.focus();
+      } else if (currentInput) {
+        currentInput.focus();
+      }
+    };
+    focusSetupField();
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(focusSetupField);
     }
-  };
-  focusSetupField();
-  if (typeof requestAnimationFrame === "function") {
-    requestAnimationFrame(focusSetupField);
+    setTimeout(focusSetupField, 50);
   }
-  setTimeout(focusSetupField, 50);
 }
 
 function closeAppLockSetupModal(fromPopstate = false) {
@@ -2405,6 +2443,7 @@ function openSettingsModal() {
   if (typeof syncAppLockSettingsUI === 'function') syncAppLockSettingsUI();
 
   modal.style.display = 'flex';
+  dismissMobileKeyboardForModal();
 
   // 🎯 [V4.7.4] 데스크톱/모바일 전 환경: 뒤로가기(popstate) 히스토리 연동
   history.pushState({ modal: 'settings' }, '');
@@ -2458,15 +2497,8 @@ function setSettingEditorFontSize(val) {
 }
 
 function applyEditorFontSize(val) {
-  const editorRoot = document.querySelector('#editor .ql-editor');
-  if (!editorRoot) return;
-  if (val === 'large') {
-    editorRoot.style.fontSize = '17.5px';
-    editorRoot.style.lineHeight = '1.75';
-  } else {
-    editorRoot.style.fontSize = '';
-    editorRoot.style.lineHeight = '';
-  }
+  if (!document.body) return;
+  document.body.classList.toggle('zen-editor-font-large', val === 'large');
 }
 
 // 초기화 시 폰트 설정 반영
@@ -3643,15 +3675,18 @@ function openZenDialogInternal(options) {
 
     modal.style.display = "flex";
     modal.classList.add("is-open");
+    dismissMobileKeyboardForModal();
 
-    setTimeout(() => {
-      if (mode === "prompt" && inputEl) {
-        inputEl.focus();
-        inputEl.select();
-      } else {
-        confirmBtn.focus();
-      }
-    }, 30);
+    if (!isMobileNoAutoFocus()) {
+      setTimeout(() => {
+        if (mode === "prompt" && inputEl) {
+          inputEl.focus();
+          inputEl.select();
+        } else {
+          confirmBtn.focus();
+        }
+      }, 30);
+    }
   });
 }
 

@@ -1102,12 +1102,17 @@
         });
 
         modal.style.display = "flex";
+        if (typeof window.dismissMobileKeyboardForModal === "function") {
+            window.dismissMobileKeyboardForModal();
+        }
         try {
             history.pushState({ modal: "send-to-schedule" }, "");
         } catch { }
-        setTimeout(() => {
-            if (elTitle) elTitle.focus();
-        }, 40);
+        if (!(typeof window.isMobileNoAutoFocus === "function" && window.isMobileNoAutoFocus())) {
+            setTimeout(() => {
+                if (elTitle) elTitle.focus();
+            }, 40);
+        }
     }
 
     function closeSendToScheduleModal(fromPopstate = false) {
@@ -6844,8 +6849,11 @@
         closeBlackHoleModelDropdown();
         syncBhPromptModalUI();
         modal.style.display = "flex";
+        if (typeof window.dismissMobileKeyboardForModal === "function") {
+            window.dismissMobileKeyboardForModal();
+        }
         const oneShotEl = document.getElementById("bh-prompt-oneshot-input");
-        if (oneShotEl) {
+        if (oneShotEl && !(typeof window.isMobileNoAutoFocus === "function" && window.isMobileNoAutoFocus())) {
             setTimeout(() => oneShotEl.focus(), 20);
         }
     }

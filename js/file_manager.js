@@ -844,13 +844,18 @@ function requestFmTextInput({
 
   modal.style.display = "flex";
   history.pushState({ modal: "fm-name-prompt" }, "");
+  if (typeof window.dismissMobileKeyboardForModal === "function") {
+    window.dismissMobileKeyboardForModal();
+  }
 
-  setTimeout(() => {
-    if (input) {
-      input.focus();
-      input.select();
-    }
-  }, 40);
+  if (!(typeof window.isMobileNoAutoFocus === "function" && window.isMobileNoAutoFocus())) {
+    setTimeout(() => {
+      if (input) {
+        input.focus();
+        input.select();
+      }
+    }, 40);
+  }
 
   return new Promise((resolve) => {
     pendingFmTextPromptResolve = resolve;
@@ -1243,7 +1248,12 @@ function openSecurityModal(mode) {
   input.dataset.step = "1";
   tempSecPassword = "";
   modal.style.display = "flex";
-  setTimeout(() => input.focus(), 100);
+  if (typeof window.dismissMobileKeyboardForModal === "function") {
+    window.dismissMobileKeyboardForModal();
+  }
+  if (!(typeof window.isMobileNoAutoFocus === "function" && window.isMobileNoAutoFocus())) {
+    setTimeout(() => input.focus(), 100);
+  }
 
   if (mode === "setup") {
     if (iconEl) iconEl.className = "fa-solid fa-key";
@@ -1398,7 +1408,9 @@ async function submitSecurityPassword() {
     } else {
       showToast("비밀번호가 일치하지 않습니다.");
       input.value = "";
-      setTimeout(() => { input.focus(); }, 60);
+      if (!(typeof window.isMobileNoAutoFocus === "function" && window.isMobileNoAutoFocus())) {
+        setTimeout(() => { input.focus(); }, 60);
+      }
     }
   }
   // ----------------------------------------------------
@@ -1411,7 +1423,9 @@ async function submitSecurityPassword() {
       input.value = "";
       desc.innerHTML = "확인을 위해 <b>1번 더 입력하세요.</b>"; // UI 문구 변경
       btn.innerText = "설정 완료";
-      setTimeout(() => { input.focus(); }, 60);
+      if (!(typeof window.isMobileNoAutoFocus === "function" && window.isMobileNoAutoFocus())) {
+        setTimeout(() => { input.focus(); }, 60);
+      }
     } else if (step === "2") {
       if (pw === tempSecPassword) {
         const hash = await hashPassword(pw);
@@ -1471,7 +1485,9 @@ async function submitSecurityPassword() {
       } else {
         showToast("비밀번호가 일치하지 않습니다. 처음부터 다시 입력해주세요.");
         openSecurityModal("setup"); // 1단계로 강제 초기화
-        setTimeout(() => { input.focus(); }, 120);
+        if (!(typeof window.isMobileNoAutoFocus === "function" && window.isMobileNoAutoFocus())) {
+          setTimeout(() => { input.focus(); }, 120);
+        }
       }
     }
   }
@@ -1486,11 +1502,15 @@ async function submitSecurityPassword() {
         input.dataset.step = "2";
         input.value = "";
         desc.innerHTML = "<b>새 비밀번호</b>를 입력하세요.";
-        setTimeout(() => { input.focus(); }, 60);
+        if (!(typeof window.isMobileNoAutoFocus === "function" && window.isMobileNoAutoFocus())) {
+          setTimeout(() => { input.focus(); }, 60);
+        }
       } else {
         showToast("현재 비밀번호가 틀렸습니다.");
         input.value = "";
-        setTimeout(() => { input.focus(); }, 60);
+        if (!(typeof window.isMobileNoAutoFocus === "function" && window.isMobileNoAutoFocus())) {
+          setTimeout(() => { input.focus(); }, 60);
+        }
       }
     } else if (step === "2") {
       tempSecPassword = pw; // 새 비번 1차 입력값 기억
@@ -1498,7 +1518,9 @@ async function submitSecurityPassword() {
       input.value = "";
       desc.innerHTML = "확인을 위해 <b>1번 더 입력하세요.</b>"; // UI 문구 변경
       btn.innerText = "변경 완료";
-      setTimeout(() => { input.focus(); }, 60);
+      if (!(typeof window.isMobileNoAutoFocus === "function" && window.isMobileNoAutoFocus())) {
+        setTimeout(() => { input.focus(); }, 60);
+      }
     } else if (step === "3") {
       if (pw === tempSecPassword) {
         // 새 비번 1차 입력값과 일치하면 최종 저장
@@ -1516,7 +1538,9 @@ async function submitSecurityPassword() {
         input.value = "";
         desc.innerHTML = "<b>새 비밀번호</b>를 입력하세요.";
         btn.innerText = "다음";
-        setTimeout(() => { input.focus(); }, 60);
+        if (!(typeof window.isMobileNoAutoFocus === "function" && window.isMobileNoAutoFocus())) {
+          setTimeout(() => { input.focus(); }, 60);
+        }
       }
     }
   }
@@ -1534,7 +1558,9 @@ async function submitSecurityPassword() {
     } else {
       showToast("비밀번호가 일치하지 않습니다.");
       input.value = "";
-      setTimeout(() => { input.focus(); }, 60);
+      if (!(typeof window.isMobileNoAutoFocus === "function" && window.isMobileNoAutoFocus())) {
+        setTimeout(() => { input.focus(); }, 60);
+      }
     }
   }
   } finally {
@@ -1863,6 +1889,9 @@ function openMoveModal(id) {
   history.pushState({ mode: "modal" }, "");
 
   document.getElementById("fm-move-modal").style.display = "flex";
+  if (typeof window.dismissMobileKeyboardForModal === "function") {
+    window.dismissMobileKeyboardForModal();
+  }
   renderDestFolders();
 }
 
@@ -1885,6 +1914,9 @@ function openFmBatchMoveModal() {
   );
   history.pushState({ mode: "modal" }, ""); // 👈 추가: 다중선택 위에 모달이 뜨므로 방어막 1장 추가!
   document.getElementById("fm-move-modal").style.display = "flex";
+  if (typeof window.dismissMobileKeyboardForModal === "function") {
+    window.dismissMobileKeyboardForModal();
+  }
   renderDestFolders();
 }
 
@@ -3431,6 +3463,9 @@ function openMoveModalForIds(ids) {
 
   history.pushState({ mode: "modal" }, "");
   document.getElementById("fm-move-modal").style.display = "flex";
+  if (typeof window.dismissMobileKeyboardForModal === "function") {
+    window.dismissMobileKeyboardForModal();
+  }
   renderDestFolders();
 }
 

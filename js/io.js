@@ -2178,6 +2178,9 @@ async function resetAllData() {
   }
 
   modal.style.display = "flex";
+  if (typeof window.dismissMobileKeyboardForModal === "function") {
+    window.dismissMobileKeyboardForModal();
+  }
 }
 
 // 🎯 [V4.5.6] 모달에서 '모두 영구 삭제' 클릭 시 실제 초기화 수행
@@ -2307,6 +2310,9 @@ function showPdfPageRangeModal(pdf, totalPages, baseTitle) {
 
     // 모달 표시
     modal.style.display = "flex";
+    if (typeof window.dismissMobileKeyboardForModal === "function") {
+      window.dismissMobileKeyboardForModal();
+    }
     if (window.innerWidth <= 768) {
       history.pushState({ modal: "pdf-import" }, "");
     }
@@ -3942,13 +3948,18 @@ function promptFileDropAction(files) {
   }
 
   modal.style.display = "flex";
+  if (typeof window.dismissMobileKeyboardForModal === "function") {
+    window.dismissMobileKeyboardForModal();
+  }
   if (window.innerWidth <= 768) {
     history.pushState({ modal: "file-drop-action" }, "");
   }
 
-  setTimeout(() => {
-    if (insertBtn) insertBtn.focus();
-  }, 50);
+  if (!(typeof window.isMobileNoAutoFocus === "function" && window.isMobileNoAutoFocus())) {
+    setTimeout(() => {
+      if (insertBtn) insertBtn.focus();
+    }, 50);
+  }
 }
 
 /**
