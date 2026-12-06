@@ -3708,8 +3708,15 @@ function initGlobalFileDragAndDrop() {
 
     const files = Array.from(e.dataTransfer.files || []);
     if (files.length > 0) {
-      if (typeof window.isBlackHolePortalOpen === "function" && window.isBlackHolePortalOpen() && typeof window.handleBlackHoleDroppedFiles === "function") {
-        window.handleBlackHoleDroppedFiles(files);
+      if (typeof window.isBlackHolePortalOpen === "function" && window.isBlackHolePortalOpen()) {
+        const dropZone = document.getElementById("zen-bh-orb-dropzone");
+        const shell = document.getElementById("zen-blackhole-portal-shell");
+        const inBlackHoleShell = !!(e.target && typeof e.target.closest === "function" && e.target.closest("#zen-blackhole-portal-shell"));
+        if (shell) shell._bhDragDepth = 0;
+        if (dropZone) dropZone.classList.remove("is-drag-hover", "is-external-memo-hover");
+        if (inBlackHoleShell && typeof window.handleBlackHoleDroppedFiles === "function") {
+          window.handleBlackHoleDroppedFiles(files);
+        }
         return;
       }
       if (typeof promptFileDropAction === "function") {

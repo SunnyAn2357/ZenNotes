@@ -2192,6 +2192,7 @@
         bhFlashLevel = 0;
         bhShockActive = false;
         bhTargetHover = 0;
+        shell._bhDragDepth = 0;
         if (dropZone) dropZone.classList.remove("is-drag-hover", "is-external-memo-hover");
 
         closeBlackHoleModelDropdown();
@@ -2244,6 +2245,7 @@
         setBlackHoleSendingUi(false);
         bhIsOpen = false;
         bhTargetHover = 0;
+        if (shell) shell._bhDragDepth = 0;
         if (dropZone) dropZone.classList.remove("is-drag-hover", "is-external-memo-hover");
         notifyDesktopBlackHolePortalState(false);
 
@@ -5902,6 +5904,11 @@
     }
 
     function handleBlackHoleDroppedFiles(files) {
+        const shell = document.getElementById("zen-blackhole-portal-shell");
+        const dropZone = document.getElementById("zen-bh-orb-dropzone");
+        if (shell) shell._bhDragDepth = 0;
+        bhTargetHover = 0;
+        if (dropZone) dropZone.classList.remove("is-drag-hover", "is-external-memo-hover");
         const arr = Array.from(files || []);
         if (arr.length === 0) return;
         triggerBlackHoleSwallow(arr);
@@ -5924,27 +5931,41 @@
                 }
             });
         }
-        if (dropZone && !dropZone._bhBound) {
-            dropZone._bhBound = true;
-            dropZone.addEventListener("dragenter", (e) => {
-                e.preventDefault();
-                bhTargetHover = 1;
-                dropZone.classList.add("is-drag-hover");
-            });
-            dropZone.addEventListener("dragover", (e) => {
-                e.preventDefault();
-                bhTargetHover = 1;
-                dropZone.classList.add("is-drag-hover");
-            });
-            dropZone.addEventListener("dragleave", () => {
-                bhTargetHover = 0;
-                dropZone.classList.remove("is-drag-hover");
-            });
-            dropZone.addEventListener("drop", (e) => {
+        if (shell && !shell._bhDropBound) {
+            shell._bhDropBound = true;
+            shell._bhDragDepth = 0;
+            shell.addEventListener("dragenter", (e) => {
+                if (!bhIsOpen || bhSwallowing) return;
                 e.preventDefault();
                 e.stopPropagation();
+                shell._bhDragDepth = (shell._bhDragDepth || 0) + 1;
+                bhTargetHover = 1;
+                if (dropZone) dropZone.classList.add("is-drag-hover");
+            });
+            shell.addEventListener("dragover", (e) => {
+                if (!bhIsOpen || bhSwallowing) return;
+                e.preventDefault();
+                e.stopPropagation();
+                bhTargetHover = 1;
+                if (dropZone) dropZone.classList.add("is-drag-hover");
+            });
+            shell.addEventListener("dragleave", (e) => {
+                if (!bhIsOpen) return;
+                e.stopPropagation();
+                shell._bhDragDepth = Math.max(0, (shell._bhDragDepth || 0) - 1);
+                if (shell._bhDragDepth === 0) {
+                    bhTargetHover = 0;
+                    if (dropZone) dropZone.classList.remove("is-drag-hover");
+                }
+            });
+            shell.addEventListener("drop", (e) => {
+                if (!bhIsOpen) return;
+                e.preventDefault();
+                e.stopPropagation();
+                shell._bhDragDepth = 0;
                 bhTargetHover = 0;
-                dropZone.classList.remove("is-drag-hover");
+                if (dropZone) dropZone.classList.remove("is-drag-hover");
+                if (bhSwallowing) return;
                 const files = e.dataTransfer && e.dataTransfer.files ? Array.from(e.dataTransfer.files) : [];
                 if (files.length > 0) handleBlackHoleDroppedFiles(files);
             });
