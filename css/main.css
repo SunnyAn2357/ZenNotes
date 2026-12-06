@@ -17,7 +17,10 @@
     --text-muted: #c4c7c5;
     --accent: #78a9ff;
     --accent-contrast: #131314;
-    --danger: #ff6b6b;
+    --danger: #c98a8a;
+    --danger-bg: #9f6363;
+    --danger-bg-hover: #ad7070;
+    --danger-soft-bg: rgba(201, 138, 138, 0.14);
     --toast-bg: rgba(30,30,32,0.95);
     --toast-text: #e3e3e3;
     --toast-shadow: 0 8px 24px rgba(0,0,0,0.6);
@@ -38,7 +41,10 @@ body.light-theme {
     --text-muted: #535862;     /* 보조 텍스트: 눈이 피로하지 않은 차분한 미드 그레이 */
     --accent: #2563eb;         /* 포인트 블루: 신뢰감 있는 모던 사파이어 블루 */
     --accent-contrast: #ffffff;/* 블루 배경 위 텍스트: 선명하고 또렷한 퓨어 화이트 */
-    --danger: #dc2626;
+    --danger: #9e5a5a;         /* 차분한 더스티 로즈 브라운 (휴지통·삭제 포인트) */
+    --danger-bg: #a96565;
+    --danger-bg-hover: #945454;
+    --danger-soft-bg: rgba(158, 90, 90, 0.09);
     --toast-bg: rgba(255,255,255,0.98);
     --toast-text: #191c20;
     --toast-shadow: 0 8px 24px rgba(0,0,0,0.18);
@@ -287,7 +293,7 @@ button:hover {
 
 .status-dot.unsaved {
     background-color: var(--danger);
-    box-shadow: 0 0 6px rgba(255, 107, 107, 0.4);
+    box-shadow: 0 0 6px var(--danger-soft-bg);
     opacity: 1;
 }
 
@@ -605,8 +611,16 @@ body.light-theme .sidebar-resizer:hover {
     align-items: center;
     justify-content: space-between;
     width: 100%;
+    height: 32px;
+    min-height: 32px;
+    flex-wrap: nowrap;
+    white-space: nowrap;
     user-select: none;
     -webkit-user-select: none;
+}
+
+.nav-header-top:not(:has(.left-note-menu.is-active)) {
+    overflow: hidden;
 }
 
 .nav-header-right {
@@ -616,7 +630,8 @@ body.light-theme .sidebar-resizer:hover {
     flex-shrink: 0;
 }
 
-.nav-header-icon-btn {
+.nav-header-right .nav-header-icon-btn,
+button.nav-header-icon-btn {
     width: 32px;
     height: 32px;
     padding: 0;
@@ -907,13 +922,15 @@ body.light-theme .auth-toggle-btn.is-logged-in {
 }
 
 .col-left.collapsed .nav-header {
-    padding: 24px 0 16px 0;
+    padding: 20px 0 12px 0;
     align-items: center;
 }
 
 .col-left.collapsed .nav-header-top {
-    flex-direction: column;
-    gap: 8px;
+    flex-direction: row;
+    gap: 0;
+    height: 32px;
+    min-height: 32px;
     align-items: center;
     justify-content: center;
 }
@@ -943,7 +960,12 @@ body.light-theme .auth-toggle-btn.is-logged-in {
     align-items: center;
     justify-content: flex-start;
     width: 100%;
-    gap: 6px;
+    height: 32px;
+    min-height: 32px;
+    gap: 4px;
+    flex-wrap: nowrap;
+    white-space: nowrap;
+    overflow: hidden;
 }
 
 .nav-mini-actions {
@@ -978,15 +1000,19 @@ body.light-theme .auth-toggle-btn.is-logged-in {
     flex: 1;
     width: auto !important;
     min-width: 0;
+    height: 32px;
     justify-content: flex-start !important;
-    padding: 7px 4px !important;
+    padding: 0 4px !important;
     gap: 8px !important;
+    white-space: nowrap;
+    flex-wrap: nowrap;
+    overflow: hidden;
 }
 
 .col-left.collapsed .nav-header {
-    padding: 24px 0 16px 0 !important;
+    padding: 20px 0 12px 0 !important;
     align-items: center !important;
-    gap: 16px !important;
+    gap: 12px !important;
 }
 
 .col-left.collapsed .nav-header-top {
@@ -994,18 +1020,22 @@ body.light-theme .auth-toggle-btn.is-logged-in {
     justify-content: center !important;
     align-items: center !important;
     width: 100% !important;
+    height: 32px !important;
+    min-height: 32px !important;
 }
 
 .col-left.collapsed .nav-action-row {
     justify-content: center;
+    height: 32px !important;
+    min-height: 32px !important;
 }
 
 .col-left.collapsed .new-note-btn {
     justify-content: center !important;
     align-items: center !important;
     display: flex !important;
-    width: 36px !important;
-    height: 36px !important;
+    width: 32px !important;
+    height: 32px !important;
     padding: 0 !important;
     border-radius: 50% !important;
     margin: 0 auto !important;
@@ -1088,6 +1118,8 @@ body.light-theme .auth-toggle-btn.is-logged-in {
 
 .new-note-btn .btn-text {
     line-height: 1.2;
+    white-space: nowrap;
+    flex-shrink: 0;
     /* 괄호나 숫자로 인해 중심축이 흔들리는 현상 차단 */
     transform: translateY(1px);
     /* 폰트 특성상 붕 떠 보이는 것을 1px 묵직하게 눌러줌 */
@@ -1110,11 +1142,19 @@ body.light-theme .auth-toggle-btn.is-logged-in {
 
 .memo-list {
     flex: 1;
+    overflow-x: hidden;
     overflow-y: auto;
     list-style: none;
     padding: 0 10px 20px;
     user-select: none;
     -webkit-user-select: none;
+}
+
+/* [V1.13.1] 사이드바 펼침/접힘 폭 전환 중 내부 트리 텍스트 세로 찌그러짐(줄바꿈 출렁임) 원천 방지 */
+.col-left:not(.collapsed) .memo-list > .fm-list.fm-tree {
+    width: calc(var(--sidebar-width, 285px) - 20px);
+    min-width: calc(var(--sidebar-width, 285px) - 20px);
+    box-sizing: border-box;
 }
 
 .memo-item {
@@ -1521,7 +1561,7 @@ body.light-theme .util-mgmt-section {
 }
 
 .util-btn-danger-soft:hover {
-    background: rgba(220, 38, 38, 0.08) !important;
+    background: var(--danger-soft-bg) !important;
 }
 
 .util-divider {
@@ -1638,14 +1678,47 @@ body.light-theme .util-mgmt-section {
     height: 16px !important;
 }
 
-/* 2. 커스텀 버튼 (취소선) 기본 설정 */
+/* 2. 커스텀 버튼 (취소선 블록) 기본 설정 — 반짝이는 황금빛 */
+@keyframes zenGoldShimmer {
+    0% {
+        background-position: 0% 50%;
+        filter: drop-shadow(0 0 2px rgba(212, 160, 36, 0.32));
+    }
+    50% {
+        background-position: 100% 50%;
+        filter: drop-shadow(0 0 5px rgba(245, 200, 75, 0.72));
+    }
+    100% {
+        background-position: 0% 50%;
+        filter: drop-shadow(0 0 2px rgba(212, 160, 36, 0.32));
+    }
+}
+
 .ql-toolbar.ql-snow button.ql-strike-line::before {
     content: "N";
+    display: inline-block;
     text-decoration: line-through !important;
-    font-weight: 600;
+    text-decoration-color: #eab308 !important;
+    font-weight: 700;
     font-size: 16px;
     font-family: var(--font-family);
-    color: #CCAA66 !important;
+    background: linear-gradient(115deg, #c59338 0%, #fde68a 38%, #fffbeb 50%, #f5c84b 64%, #b8860b 100%);
+    background-size: 220% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: #e5b84b;
+    animation: zenGoldShimmer 3s ease-in-out infinite;
+}
+
+body.light-theme .ql-toolbar.ql-snow button.ql-strike-line::before {
+    text-decoration-color: #b8860b !important;
+    background: linear-gradient(115deg, #8c5e08 0%, #c89116 36%, #f8db75 50%, #c89116 64%, #8c5e08 100%);
+    background-size: 220% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: #b8860b;
 }
 
 .ql-toolbar.ql-snow button.ql-highlight .ql-highlight-bar {
@@ -1661,9 +1734,12 @@ body:not(.light-theme) .ql-editor span[style*="#fef08a"] {
 }
 
 /* 3. 호버(Hover) 및 활성화(Active) 상태 통합 */
-/* 3-1. 텍스트 및 폰트 아이콘 색상 변경 */
+/* 3-1. 황금빛 취소선 블록 호버/활성화 및 텍스트·폰트 아이콘 색상 변경 */
 .ql-toolbar.ql-snow button.ql-strike-line:hover::before,
-.ql-toolbar.ql-snow button.ql-strike-line.ql-active::before,
+.ql-toolbar.ql-snow button.ql-strike-line.ql-active::before {
+    filter: drop-shadow(0 0 6px rgba(234, 179, 8, 0.85)) brightness(1.08);
+}
+
 .ql-toolbar.ql-snow button:hover i,
 .ql-toolbar.ql-snow button.ql-active i {
     color: var(--accent) !important;
@@ -3791,8 +3867,8 @@ body.light-theme .fm-dropdown {
 }
 
 .fm-dropdown-item.danger:hover {
-    color: #f43f5e;
-    background: rgba(255, 107, 107, 0.1);
+    color: var(--danger);
+    background: var(--danger-soft-bg);
 }
 
 /* 🎯 [V1.9.0] 통합 Zen 모달 시스템 & 보안 폴더 Lock Card */
@@ -5860,21 +5936,21 @@ body:not(.light-theme) .zen-img-tb-btn.active {
 }
 
 .zen-img-tb-btn.danger {
-    color: #e57373; /* 부드러운 파스텔톤 레드 */
+    color: var(--danger);
 }
 
 .zen-img-tb-btn.danger:hover {
-    background: rgba(239, 68, 68, 0.12);
-    color: #ef4444;
+    background: var(--danger-soft-bg);
+    color: var(--danger);
 }
 
 body:not(.light-theme) .zen-img-tb-btn.danger {
-    color: #f87171; /* 다크모드 파스텔톤 레드 */
+    color: var(--danger);
 }
 
 body:not(.light-theme) .zen-img-tb-btn.danger:hover {
-    background: rgba(239, 68, 68, 0.2);
-    color: #fca5a5;
+    background: var(--danger-soft-bg);
+    color: var(--danger);
 }
 
 .zen-img-tb-divider {
@@ -6010,7 +6086,7 @@ body:not(.light-theme) .zen-lightbox-controls {
 }
 
 .zen-lightbox-top-close:hover {
-    background: rgba(239, 68, 68, 0.85);
+    background: var(--danger-bg);
     border-color: transparent;
     transform: scale(1.05);
 }
@@ -6260,7 +6336,7 @@ body:not(.light-theme) .app-lock-hint-box {
     margin-bottom: 10px;
     font-size: 12.5px;
     font-weight: 500;
-    color: #ef4444;
+    color: var(--danger);
     line-height: 1.35;
     word-break: keep-all;
 }
@@ -6698,6 +6774,26 @@ body.light-theme .tree-folder-icon.is-security-open {
     opacity: 0.85;
 }
 
+.tree-note-icon-hwpx {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 14px;
+    color: #5eaad6;
+    opacity: 0.94;
+}
+
+body.light-theme .tree-note-icon-hwpx {
+    color: #2b82c9;
+    opacity: 0.92;
+}
+
+.tree-row-note.is-active .tree-note-icon-hwpx,
+.tree-row-note.active .tree-note-icon-hwpx {
+    color: var(--accent);
+    opacity: 1;
+}
+
 .tree-folder-title,
 .tree-note-title {
     flex: 1;
@@ -6901,7 +6997,11 @@ body.light-theme .sidebar-context-menu {
 
 .sidebar-context-item.is-danger,
 .sidebar-context-item.is-danger i {
-    color: #ef4444;
+    color: var(--danger);
+}
+
+.sidebar-context-item.is-danger:hover {
+    background: var(--danger-soft-bg);
 }
 
 .sidebar-ctx-toggle {
@@ -6967,13 +7067,13 @@ body.light-theme .sidebar-context-menu {
 
 /* [V1.5.0] 사이드바 & 전체 폴더관리(FM) 휴지통 트리·넓은 화면 관리 UI 통합 스타일 */
 .tree-folder-icon.is-trash {
-    color: #f87171;
-    opacity: 0.85;
+    color: var(--danger);
+    opacity: 0.88;
 }
 
 body.light-theme .tree-folder-icon.is-trash {
-    color: #dc2626;
-    opacity: 0.82;
+    color: var(--danger);
+    opacity: 0.88;
 }
 
 .tree-row.tree-in-trash .tree-note-title,
@@ -7093,8 +7193,8 @@ body.light-theme .fm-list.fm-tree .tree-row {
 }
 
 .zen-blackhole-trigger-btn {
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
     padding: 0;
     border: 1px solid transparent;
     border-radius: 8px;
@@ -7311,142 +7411,6 @@ body.light-theme .fm-list.fm-tree .tree-row {
     gap: 8px;
 }
 
-.zen-sts-row-top.is-multi-mode {
-    grid-template-columns: 1fr;
-}
-
-.zen-sts-multi-section {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 10px 12px;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    background: var(--surface-hover, rgba(148, 163, 184, 0.06));
-}
-
-.zen-sts-multi-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    flex-wrap: wrap;
-}
-
-.zen-sts-multi-title-wrap {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.zen-sts-multi-count {
-    font-size: 11px;
-    font-weight: 600;
-    padding: 2px 8px;
-    border-radius: 999px;
-    background: rgba(120, 169, 255, 0.14);
-    color: var(--accent);
-}
-
-body.light-theme .zen-sts-multi-count {
-    background: rgba(37, 99, 235, 0.1);
-}
-
-.zen-sts-multi-actions {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.zen-sts-mini-btn {
-    height: 24px;
-    padding: 0 9px;
-    border-radius: 6px;
-    border: 1px solid var(--border);
-    background: var(--bg);
-    color: var(--text-muted);
-    font-size: 11px;
-    font-weight: 600;
-    cursor: pointer;
-    user-select: none;
-    caret-color: transparent;
-    word-break: keep-all;
-}
-
-.zen-sts-mini-btn:hover {
-    color: var(--text-main);
-    border-color: rgba(148, 163, 184, 0.55);
-}
-
-.zen-sts-multi-list {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    max-height: 196px;
-    overflow-y: auto;
-    padding-right: 2px;
-}
-
-.zen-sts-event-row {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    padding: 7px 9px;
-    border-radius: 8px;
-    border: 1px solid var(--border);
-    background: var(--bg);
-    transition: opacity 0.15s ease, border-color 0.15s ease;
-}
-
-.zen-sts-event-row.is-unchecked {
-    opacity: 0.52;
-}
-
-.zen-sts-event-main {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-}
-
-.zen-sts-event-check {
-    width: 15px;
-    height: 15px;
-    margin: 0;
-    flex-shrink: 0;
-    cursor: pointer;
-    accent-color: var(--accent);
-}
-
-.zen-sts-event-title {
-    flex: 1;
-    min-width: 0;
-    padding: 5px 8px !important;
-    font-size: 12.5px !important;
-}
-
-.zen-sts-event-date {
-    width: 138px;
-    flex-shrink: 0;
-    padding: 5px 8px !important;
-    font-size: 12px !important;
-    text-align: center;
-}
-
-.zen-sts-event-meta {
-    padding-left: 22px;
-    font-size: 11px;
-    color: var(--text-muted);
-    line-height: 1.4;
-    word-break: keep-all;
-}
-
-.zen-sts-multi-hint {
-    font-size: 11px;
-    color: var(--text-muted);
-    line-height: 1.4;
-    word-break: keep-all;
-}
-
 .zen-sts-row-dates {
     display: grid;
     grid-template-columns: 1fr 1fr 110px;
@@ -7476,7 +7440,7 @@ body.light-theme .zen-sts-multi-count {
 }
 
 .sts-req-star {
-    color: #ef4444;
+    color: var(--danger);
     font-weight: 700;
     font-size: 13px;
     line-height: 1;
@@ -8344,48 +8308,30 @@ body.light-theme .zen-bh-footer-settings-btn:hover {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 0;
     text-align: center;
     white-space: normal;
     word-break: keep-all;
     overflow: visible;
     text-overflow: clip;
+    animation: zenBhPillGlow 3.6s ease-in-out infinite;
     transition: opacity 0.24s ease, border-color 0.2s ease, background-color 0.2s ease;
 }
 
-#zen-bh-status-text {
-    white-space: pre-line;
-    text-align: center;
-    line-height: 1.5;
-}
-
-.zen-bh-status-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: #e2b659;
-    box-shadow: 0 0 8px rgba(226, 182, 89, 0.65);
-    flex-shrink: 0;
-    animation: zenBhDotPulse 2.6s ease-in-out infinite;
-}
-
 .zen-bh-status-pill.is-active-pulse {
-    border-color: rgba(226, 182, 89, 0.34);
+    border-color: rgba(226, 182, 89, 0.36);
     background: rgba(14, 18, 31, 0.78);
+    animation-duration: 1.5s;
 }
 
-.zen-bh-status-pill.is-active-pulse .zen-bh-status-dot {
-    animation-duration: 1.15s;
-}
-
-@keyframes zenBhDotPulse {
+@keyframes zenBhPillGlow {
     0%, 100% {
-        opacity: 0.6;
-        transform: scale(0.92);
+        border-color: rgba(254, 243, 199, 0.13);
+        box-shadow: 0 0 0 rgba(226, 182, 89, 0);
     }
     50% {
-        opacity: 1;
-        transform: scale(1.18);
+        border-color: rgba(226, 182, 89, 0.38);
+        box-shadow: 0 0 14px rgba(226, 182, 89, 0.14);
     }
 }
 
@@ -9087,7 +9033,7 @@ textarea,
 
 .zen-dialog-title-wrap.is-danger,
 .zen-dialog-title-wrap.is-danger i {
-    color: #ef4444;
+    color: var(--danger);
 }
 
 .zen-dialog-body {
@@ -9137,8 +9083,12 @@ body.light-theme .zen-dialog-btn-confirm {
 }
 
 .zen-dialog-btn-confirm.is-danger {
-    background: #ef4444 !important;
+    background: var(--danger-bg) !important;
     color: #ffffff !important;
+}
+
+.zen-dialog-btn-confirm.is-danger:hover {
+    background: var(--danger-bg-hover) !important;
 }
 
 /* ============================================================================
@@ -9450,8 +9400,8 @@ body.light-theme .bh-priv-word-chip {
 }
 
 .bh-priv-word-chip-del:hover {
-    background: rgba(239, 68, 68, 0.14);
-    color: #ef4444;
+    background: var(--danger-soft-bg);
+    color: var(--danger);
 }
 
 /* 공용 #zen-dialog-modal 확장 슬롯 · 보조 버튼 · 블랙홀 웜 골드 테마 */
@@ -9961,15 +9911,15 @@ body.light-theme .bh-prompt-send-btn:disabled {
 }
 
 /* ============================================================================
-   [V1.13.0] 한글 문서(HWPX) 통합 편집기 & 양방향 전환 Zen 스타일
+   [V1.13.0 / V1.13.1] 한글 문서(HWPX) 통합 편집기 & 양방향 전환 Zen 스타일
    ============================================================================ */
 .col-left.collapsed #zen-new-hwpx-btn {
     display: none !important;
 }
 
 .zen-hwpx-new-btn {
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
     padding: 0;
     border: 1px solid transparent;
     border-radius: 8px;
@@ -9987,72 +9937,15 @@ body.light-theme .bh-prompt-send-btn:disabled {
 
 .zen-hwpx-new-btn:hover {
     background: var(--surface-hover);
-    color: var(--text-main);
+    color: var(--accent);
     border-color: var(--border);
 }
 
 .zen-hwpx-new-btn svg {
-    width: 16px;
-    height: 16px;
+    width: 17px;
+    height: 17px;
     display: block;
     flex-shrink: 0;
-}
-
-.tree-doc-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    height: 16px;
-    padding: 0 5px;
-    margin-left: 5px;
-    border-radius: 4px;
-    font-size: 9.5px;
-    font-weight: 700;
-    letter-spacing: 0.2px;
-    color: var(--text-muted);
-    background: rgba(148, 163, 184, 0.14);
-    border: 1px solid rgba(148, 163, 184, 0.24);
-    flex-shrink: 0;
-    line-height: 1;
-}
-
-body.light-theme .tree-doc-badge {
-    color: #475569;
-    background: #eef2f6;
-    border-color: #dce3ec;
-}
-
-.tree-row.is-active .tree-doc-badge,
-.tree-row.active .tree-doc-badge {
-    color: var(--accent);
-    border-color: rgba(59, 130, 246, 0.3);
-    background: rgba(59, 130, 246, 0.08);
-}
-
-.zen-hwpx-convert-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    height: 26px;
-    padding: 0 10px;
-    margin-right: 4px;
-    border-radius: 7px;
-    border: 1px solid var(--border);
-    background: var(--surface);
-    color: var(--text-main);
-    font-size: 11.5px;
-    font-weight: 600;
-    cursor: pointer;
-    user-select: none;
-    caret-color: transparent;
-    flex-shrink: 0;
-    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-}
-
-.zen-hwpx-convert-chip:hover {
-    background: var(--surface-hover);
-    border-color: var(--accent);
-    color: var(--accent);
 }
 
 .col-center.is-hwpx-mode {

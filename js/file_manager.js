@@ -4496,13 +4496,13 @@ function createTreeNoteElement(m, depth, cache, options) {
     ? `<i class="${fmSelectedItems.has(m.id) ? "fa-solid fa-square-check is-checked" : "fa-regular fa-square"} fm-tree-checkbox" aria-hidden="true"></i>`
     : "";
 
+  // [V1.9.4 / V1.13.1] 일반 노트 행에서는 핀 아이콘 제거, 한글 문서는 1줄 유지 + 앞쪽 한글 전용 아이콘 표시
+  const isHwpx = typeof window.ZenHwpxEditor !== "undefined" && window.ZenHwpxEditor.isHwpxMemoRecord(m);
+  const hangulIconSvg = '<span class="tree-note-icon tree-note-icon-hwpx" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4.2" /><line x1="12" y1="6.6" x2="12" y2="8.8" /><line x1="7.4" y1="9.8" x2="16.6" y2="9.8" /><circle cx="12" cy="14.7" r="2.8" /></svg></span>';
   const leftIconHtml = opts.inPinnedSection
     ? `<button type="button" class="tree-pin-toggle-btn" title="고정 해제" aria-label="고정 해제" onclick="event.stopPropagation(); toggleNotePinFromSidebar(${m.id});"><i class="fa-solid fa-thumbtack"></i></button>`
-    : '<i class="fa-regular fa-file-lines tree-note-icon" aria-hidden="true"></i>';
+    : (isHwpx ? hangulIconSvg : '<i class="fa-regular fa-file-lines tree-note-icon" aria-hidden="true"></i>');
 
-  // [V1.9.4] 일반 노트 행에서는 핀 아이콘이 옮겨다니며 오클릭되지 않도록 제거 (상단 고정 영역 핀 및 ... 메뉴 사용)
-  const isHwpx = typeof window.ZenHwpxEditor !== "undefined" && window.ZenHwpxEditor.isHwpxMemoRecord(m);
-  const docBadge = isHwpx ? '<span class="tree-doc-badge">HWPX</span>' : "";
   const pinBadge = "";
   const pathBadge = opts.searchPath
     ? `<span class="tree-search-path">${escapeTreeHtml(opts.searchPath)}</span>`
@@ -4540,7 +4540,6 @@ function createTreeNoteElement(m, depth, cache, options) {
     ${leftIconHtml}
     <span class="tree-note-text">
       <span class="tree-note-title">${escapeTreeHtml(titleText)}</span>
-      ${docBadge}
       ${pathBadge}
     </span>
     ${pinBadge}

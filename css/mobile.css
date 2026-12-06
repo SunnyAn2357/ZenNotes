@@ -1098,7 +1098,6 @@
 
     /* [V1.13.0] 모바일에서는 한글 WASM 편집기 대신 읽기 전용 미리보기 + HWPX 다운로드만 표시 */
     #zen-new-hwpx-btn,
-    #btn-convert-hwpx-to-note,
     #right-note-convert-doc-btn,
     #zen-hwpx-stage {
         display: none !important;

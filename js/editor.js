@@ -786,14 +786,81 @@ const quill = new Quill('#editor', {
                 'strike-line': function () {
                     const range = this.quill.getSelection();
                     if (!range) return;
+                    const isStrikeVal = (v) => v === true || v === 'true';
 
-                    // 1. 현재 커서가 있는 '줄'의 시작점과 글자수를 알아냅니다.
-                    const [line, offset] = this.quill.getLine(range.index);
+                    // 1. 여러 줄(또는 범위) 블록 선택 시: 선택된 모든 줄에 일괄 취소선 적용/해제
+                    if (range.length > 0) {
+                        const rawLines = this.quill.getLines(range.index, range.length) || [];
+                        const selEnd = range.index + range.length;
+                        const targets = [];
+                        for (let i = 0; i < rawLines.length; i++) {
+                            const ln = rawLines[i];
+                            if (!ln) continue;
+                            const lineIndex = this.quill.getIndex(ln);
+                            // 선택 끝이 다음 줄의 정확히 0번째 오프셋(직전 줄 개행까지만 드래그)에 걸친 경우 제외
+                            if (i > 0 && lineIndex >= selEnd) continue;
+                            const lineLength = Math.max(0, ln.length() - 1);
+                            targets.push({ index: lineIndex, length: lineLength });
+                        }
+                        if (targets.length > 0) {
+                            const nonEmpty = targets.filter((t) => {
+                                if (t.length <= 0) return false;
+                                const raw = this.quill.getText(t.index, t.length);
+                                return raw.replace(/\u200B/g, '').length > 0;
+                            });
+                            const checkList = nonEmpty.length > 0 ? nonEmpty : targets;
+                            const allStruck = checkList.every((t) => {
+                                if (t.length <= 0) {
+                                    return isStrikeVal(this.quill.getFormat(t.index, 0)['strike-line']);
+                                }
+                                const raw = this.quill.getText(t.index, t.length);
+                                let visibleLen = raw.length;
+                                while (visibleLen > 0 && raw[visibleLen - 1] === '\u200B') {
+                                    visibleLen -= 1;
+                                }
+                                if (visibleLen <= 0) {
+                                    return isStrikeVal(this.quill.getFormat(t.index, 0)['strike-line']);
+                                }
+                                const fmt = this.quill.getFormat(t.index, visibleLen);
+                                return Boolean(fmt && isStrikeVal(fmt['strike-line']));
+                            });
+
+                            const nextState = !allStruck;
+                            for (let i = 0; i < targets.length; i++) {
+                                const t = targets[i];
+                                if (t.length > 0) {
+                                    this.quill.formatText(t.index, t.length, 'strike-line', nextState, Quill.sources.USER);
+                                }
+                            }
+
+                            if (nextState) {
+                                const lastT = (nonEmpty.length > 0 ? nonEmpty[nonEmpty.length - 1] : targets[targets.length - 1]);
+                                if (lastT && lastT.length > 0) {
+                                    const lastEnd = lastT.index + lastT.length;
+                                    const tailChar = this.quill.getText(Math.max(0, lastEnd - 1), 1);
+                                    if (tailChar === '\u200B') {
+                                        this.quill.formatText(lastEnd - 1, 1, 'strike-line', false, Quill.sources.SILENT);
+                                    } else {
+                                        this.quill.insertText(lastEnd, '\u200B', { 'strike-line': false }, Quill.sources.USER);
+                                    }
+                                }
+                            }
+
+                            this.quill.setSelection(range.index, range.length, Quill.sources.SILENT);
+                            return;
+                        }
+                    }
+
+                    // 2. 단일 커서 위치: 현재 커서가 있는 '줄' 전체에 취소선 블록 토글
+                    const [line] = this.quill.getLine(range.index);
+                    if (!line) return;
                     const lineIndex = this.quill.getIndex(line);
-                    const lineLength = line.length() - 1; // 엔터 제외
+                    const lineLength = Math.max(0, line.length() - 1); // 엔터 제외
 
-                    // 2. 현재 줄의 첫 글자가 속성을 가졌는지 확인
-                    const isStruck = lineLength === 0 ? this.quill.getFormat(range)['strike-line'] : this.quill.getFormat(lineIndex, 1)['strike-line'];
+                    // 현재 줄의 글자(또는 빈 줄)가 속성을 가졌는지 확인
+                    const isStruck = lineLength === 0
+                        ? isStrikeVal(this.quill.getFormat(range)['strike-line'])
+                        : isStrikeVal(this.quill.getFormat(lineIndex, 1)['strike-line']);
 
                     if (isStruck) {
                         // 끄기: 줄 전체 글자의 취소선 속성 제거
@@ -807,8 +874,14 @@ const quill = new Quill('#editor', {
 
                             // 2) 🎯 사용자님의 K-마크다운 방어막 전개!
                             const lineEnd = lineIndex + lineLength;
-                            this.quill.insertText(lineEnd, '\u200B', Quill.sources.USER); // 끝에 투명 문자 삽입
-                            this.quill.setSelection(lineEnd + 1, Quill.sources.SILENT);   // 그 뒤로 커서 피신
+                            const tailChar = this.quill.getText(Math.max(0, lineEnd - 1), 1);
+                            if (tailChar === '\u200B') {
+                                this.quill.formatText(lineEnd - 1, 1, 'strike-line', false, Quill.sources.SILENT);
+                                this.quill.setSelection(lineEnd, Quill.sources.SILENT);
+                            } else {
+                                this.quill.insertText(lineEnd, '\u200B', Quill.sources.USER); // 끝에 투명 문자 삽입
+                                this.quill.setSelection(lineEnd + 1, Quill.sources.SILENT);   // 그 뒤로 커서 피신
+                            }
                             this.quill.format('strike-line', false, Quill.sources.USER);  // 서식 강제 해제!
                         } else {
                             // 빈 줄이면 그냥 커서에만 켬

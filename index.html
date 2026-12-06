@@ -14,31 +14,31 @@
     <script>window.ZEN_ROOT_DRIVE_LABEL = 'ZenNotes(Z:)'; window.ZEN_DESKTOP_ONLY = false;</script>
 
     <!-- ADS 파비콘 및 iOS 홈 화면 아이콘 풀세트 (GitHub Pages ./ 상대경로) -->
-    <link rel="icon" href="./favicon.ico?v=1.13.0" sizes="48x48">
-    <link rel="icon" href="./favicon.svg?v=1.13.0" type="image/svg+xml">
-    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png?v=1.13.0">
-    <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png?v=1.13.0">
-    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=1.13.0">
+    <link rel="icon" href="./favicon.ico?v=1.13.1" sizes="48x48">
+    <link rel="icon" href="./favicon.svg?v=1.13.1" type="image/svg+xml">
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png?v=1.13.1">
+    <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png?v=1.13.1">
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=1.13.1">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="ZenNotes">
-    <link rel="manifest" href="./manifest.json?v=1.13.0">
+    <link rel="manifest" href="./manifest.json?v=1.13.1">
 
     <link rel="stylesheet" href="lib/pretendard/pretendard.css" />
-    <link rel="stylesheet" href="lib/fonts/code-fonts.css?v=1.13.0" />
+    <link rel="stylesheet" href="lib/fonts/code-fonts.css?v=1.13.1" />
     <link rel="stylesheet" href="lib/fontawesome/css/all.min.css">
     <link rel="stylesheet" href="lib/highlight/atom-one-dark.min.css">
     <link href="lib/quill/quill.snow.css" rel="stylesheet">
     <!-- [V4.9.0] pdf.js 4.10.38 (CVE-2024-4367 패치) - 로컬 번들(외부 CDN 차단) -->
     <script type="module">import * as pdfjsLib from "./lib/pdfjs/pdf.min.mjs"; window.pdfjsLib = pdfjsLib;</script>
     <script src="lib/highlight/highlight.min.js"></script>
-    <script src="lib/highlight/highlight-extra-langs.min.js?v=1.13.0"></script>
+    <script src="lib/highlight/highlight-extra-langs.min.js?v=1.13.1"></script>
     <script src="lib/quill/quill.js"></script>
     <script src="lib/html2pdf/html2pdf.bundle.min.js"></script>
     <script src="lib/filesaver/FileSaver.min.js"></script>
 
-    <link rel="stylesheet" href="css/main.css?v=1.13.0">
-    <link rel="stylesheet" href="css/mobile.css?v=1.13.0">
+    <link rel="stylesheet" href="css/main.css?v=1.13.1">
+    <link rel="stylesheet" href="css/mobile.css?v=1.13.1">
 
 </head>
 
@@ -158,11 +158,11 @@
                     <i class="fa-solid fa-pen-to-square"></i> <span class="btn-text">새 노트 작성</span>
                 </button>
                 <button type="button" id="zen-new-hwpx-btn" class="zen-hwpx-new-btn" onclick="createNewHwpxMemo()" title="새 한글 문서" aria-label="새 한글 문서">
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M14 2.5H6.5A2 2 0 0 0 4.5 4.5v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8z" />
-                        <polyline points="14 2.5 14 8 19.5 8" />
-                        <line x1="8" y1="12.5" x2="16" y2="12.5" />
-                        <line x1="8" y1="16" x2="13.5" y2="16" />
+                    <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3" y="3" width="18" height="18" rx="4.2" />
+                        <line x1="12" y1="6.6" x2="12" y2="8.8" />
+                        <line x1="7.4" y1="9.8" x2="16.6" y2="9.8" />
+                        <circle cx="12" cy="14.7" r="2.8" />
                     </svg>
                 </button>
                 <button type="button" id="zen-blackhole-btn" class="zen-blackhole-trigger-btn" onclick="toggleBlackHolePortal()" title="MY AI 문서 분석·요약" aria-label="MY AI 문서 분석·요약">
@@ -299,10 +299,6 @@
             <input type="text" id="memo-title-input" placeholder="제목 없는 노트">
             <div class="editor-actions">
                 <div class="status-container">
-                    <button type="button" id="btn-convert-hwpx-to-note" class="zen-hwpx-convert-chip" onclick="convertCurrentNoteByDocType()" title="원본 한글 문서를 유지하고 일반 노트 복사본을 만듭니다." style="display: none;">
-                        <i class="fa-solid fa-pen-to-square"></i>
-                        <span>노트로 변환</span>
-                    </button>
                     <span id="status-text" class="status-text" data-ns-text="미동기: 0">미동기: 0</span>
                     <div id="status-dot" class="status-dot logged-out"></div>
                     <button type="button" id="btn-send-to-schedule" class="zen-send-schedule-btn" onclick="openSendToScheduleModal()" title="MY 일정관리로 보내기" aria-label="MY 일정관리로 보내기">
@@ -820,7 +816,7 @@
                 </div>
             </div>
             <div class="fm-modal-footer" style="padding: 12px 18px;" onclick="event.stopPropagation()">
-                <button type="button" id="link-modal-unlink-btn" style="display: none; background: rgba(239, 68, 68, 0.12); color: #ef4444; margin-right: auto;" onclick="unlinkFromLinkModal()">링크 해제</button>
+                <button type="button" id="link-modal-unlink-btn" style="display: none; background: var(--danger-soft-bg); color: var(--danger); margin-right: auto;" onclick="unlinkFromLinkModal()">링크 해제</button>
                 <button type="button" style="background: var(--surface-hover); color: var(--text-main);" onclick="closeLinkInsertModal()">취소</button>
                 <button type="button" id="link-modal-submit-btn" style="background: var(--accent); color: var(--accent-contrast);" onclick="submitLinkInsertModal()">연결하기</button>
             </div>
@@ -865,7 +861,7 @@
     <div id="reset-confirm-modal" class="fm-modal-overlay" onclick="if(event.target===this) closeResetConfirmModal()">
         <div class="fm-modal" style="max-width: 440px; width: 92vw;">
             <div class="fm-modal-header" style="padding: 16px 20px;">
-                <span id="reset-modal-title" style="display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; color: #ef4444;">
+                <span id="reset-modal-title" style="display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; color: var(--danger);">
                     <i class="fa-solid fa-triangle-exclamation"></i> 데이터 초기화 경고
                 </span>
                 <button type="button" class="zen-modal-icon-close" onclick="closeResetConfirmModal()" aria-label="닫기" title="닫기 (Esc)">
@@ -904,7 +900,7 @@
                 <button type="button" style="background: var(--surface-hover); color: var(--text-main); border: 1px solid var(--border); font-size: 14px; font-weight: 600;" onclick="closeResetConfirmModal()">
                     취소
                 </button>
-                <button type="button" id="btn-do-reset" style="background: #ef4444; color: #ffffff; border: none; font-size: 14px; font-weight: 600;" onclick="proceedResetAllData()">
+                <button type="button" id="btn-do-reset" style="background: var(--danger-bg); color: #ffffff; border: none; font-size: 14px; font-weight: 600;" onclick="proceedResetAllData()">
                     모두 영구 삭제
                 </button>
             </div>
@@ -1396,7 +1392,6 @@
             <div id="zen-bh-orb-dropzone" class="zen-bh-orb-dropzone" title="공문은 원문 그대로 범정부 AI 공통기반에 전송하고, 쪽지·일반 문서는 민감정보를 가린 후 MY AI에게 전송합니다.">
                 <canvas id="zen-bh-canvas" class="zen-bh-canvas"></canvas>
                 <div id="zen-bh-status-pill" class="zen-bh-status-pill">
-                    <span class="zen-bh-status-dot" aria-hidden="true"></span>
                     <span id="zen-bh-status-text">공문·쪽지 창을 클릭하거나 블랙홀에 던져 넣으세요.
 일반 문서를 블랙홀에 던져 넣으면 분석해 드립니다.</span>
                 </div>
@@ -1645,21 +1640,21 @@
         </div>
     </div>
 
-    <script src="js/globals.js?v=1.13.0"></script>
-    <script src="js/db.js?v=1.13.0"></script>
-    <script src="js/ui.js?v=1.13.0"></script>
-    <script src="js/editor.js?v=1.13.0"></script>
-    <script src="js/hwpx_editor.js?v=1.13.0"></script>
-    <script src="js/file_manager.js?v=1.13.0"></script>
-    <script src="js/io.js?v=1.13.0"></script>
-    <script src="js/auth.js?v=1.13.0"></script>
-    <script src="js/zen_bridge.js?v=1.13.0"></script>
+    <script src="js/globals.js?v=1.13.1"></script>
+    <script src="js/db.js?v=1.13.1"></script>
+    <script src="js/ui.js?v=1.13.1"></script>
+    <script src="js/editor.js?v=1.13.1"></script>
+    <script src="js/hwpx_editor.js?v=1.13.1"></script>
+    <script src="js/file_manager.js?v=1.13.1"></script>
+    <script src="js/io.js?v=1.13.1"></script>
+    <script src="js/auth.js?v=1.13.1"></script>
+    <script src="js/zen_bridge.js?v=1.13.1"></script>
 
     <script>
         window.addEventListener('load', () => {
             console.log("=========================================");
             console.log("[ZenNotes] 앱 로딩 완료!");
-            console.log("[ZenNotes] 현재 버전: V1.13.0");
+            console.log("[ZenNotes] 현재 버전: V1.13.1");
             console.log("=========================================");
         });
     </script>

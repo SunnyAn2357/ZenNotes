@@ -380,10 +380,6 @@
     if (colCenter) {
       colCenter.classList.toggle("is-hwpx-mode", !!isHwpx);
     }
-    const topConvertBtn = document.getElementById("btn-convert-hwpx-to-note");
-    if (topConvertBtn) {
-      topConvertBtn.style.display = isHwpx && isHwpxEditorSupportedOnDevice() ? "inline-flex" : "none";
-    }
     if (typeof syncRightPaneForDocType === "function") {
       syncRightPaneForDocType(isHwpx ? "hwpx" : "quill");
     }
