@@ -92,25 +92,53 @@ async function executeSave() {
     pendingSave = true;
     return;
   }
+  const isHwpxDoc = typeof currentMemoDocType !== "undefined" && currentMemoDocType === "hwpx";
+  if (isHwpxDoc && typeof window.ZenHwpxEditor !== "undefined" && window.ZenHwpxEditor.isLoadingDoc()) {
+    pendingSave = true;
+    return;
+  }
+
   const title =
     document.getElementById("memo-title-input").value.trim() ||
-    "제목 없는 노트";
-  const content = quill.root.innerHTML,
-    plainText = quill.getText();
-  const normalizedPlain = String(plainText || "").replace(/[\s\u200B\uFEFF\u00A0]+/g, "");
-  const hasNoText = normalizedPlain === "";
-  const hasNoMediaOrBlock = !/<(img|iframe|video|table|hr)\b/i.test(content);
+    (isHwpxDoc ? "제목 없는 한글 문서" : "제목 없는 노트");
 
-  // 신규 노트인데 내용이 아무것도 없으면 저장하지 않음
-  if (
-    !currentMemoId &&
-    !document.getElementById("memo-title-input").value.trim() &&
-    hasNoText &&
-    hasNoMediaOrBlock
-  ) {
-    updateUIState("saved");
-    saveTimer = null;
-    return;
+  let content = "";
+  let plainText = "";
+  let isMobileHwpxTitleOnly = false;
+
+  if (isHwpxDoc) {
+    if (
+      typeof window.ZenHwpxEditor !== "undefined" &&
+      !window.ZenHwpxEditor.isHwpxEditorSupportedOnDevice()
+    ) {
+      isMobileHwpxTitleOnly = true;
+    } else if (typeof window.ZenHwpxEditor !== "undefined") {
+      const snap = window.ZenHwpxEditor.exportCurrentSnapshotSync();
+      if (!snap.ok) {
+        pendingSave = true;
+        return;
+      }
+      content = snap.content;
+      plainText = snap.plainText || "";
+    }
+  } else {
+    content = quill.root.innerHTML;
+    plainText = quill.getText();
+    const normalizedPlain = String(plainText || "").replace(/[\s\u200B\uFEFF\u00A0]+/g, "");
+    const hasNoText = normalizedPlain === "";
+    const hasNoMediaOrBlock = !/<(img|iframe|video|table|hr)\b/i.test(content);
+
+    // 신규 노트인데 내용이 아무것도 없으면 저장하지 않음
+    if (
+      !currentMemoId &&
+      !document.getElementById("memo-title-input").value.trim() &&
+      hasNoText &&
+      hasNoMediaOrBlock
+    ) {
+      updateUIState("saved");
+      saveTimer = null;
+      return;
+    }
   }
 
   isSaving = true;
@@ -126,7 +154,7 @@ async function executeSave() {
   let finalPlainText = plainText;
 
   // 🎯 2. 보안 구역일 경우 암호화 수행
-  if (isSecure) {
+  if (isSecure && !isMobileHwpxTitleOnly) {
     if (!currentSecKey) {
       if (!window.__zenAutoLockInProgress) {
         showToast("보안 세션이 만료되어 변경 사항을 저장할 수 없습니다.");
@@ -163,8 +191,11 @@ async function executeSave() {
         }
         savedParentId = m.parentId;
         m.title = title; // 📌 제목은 검색을 위해 무조건 평문 유지!
-        m.content = finalContent;
-        m.plainText = finalPlainText;
+        if (!isMobileHwpxTitleOnly) {
+          m.docType = isHwpxDoc ? "hwpx" : (m.docType === "hwpx" ? "hwpx" : "quill");
+          m.content = finalContent;
+          m.plainText = finalPlainText;
+        }
         m.updatedAt = Date.now();
         store.put(m); // [수정] 저장이 완료된 후(put) 동기화 트리거 실행
       }
@@ -173,6 +204,7 @@ async function executeSave() {
     // 🎯 신규 노트 작성 시
     const memoData = {
       title,
+      docType: isHwpxDoc ? "hwpx" : "quill",
       content: finalContent,
       plainText: finalPlainText,
       updatedAt: Date.now(),
@@ -206,6 +238,9 @@ async function executeSave() {
     }
     loadMemoList(true);
     updateUnsyncedCount();
+    if (typeof window.ZenHwpxEditor !== "undefined" && isHwpxDoc) {
+      window.ZenHwpxEditor.markClean();
+    }
     if (pendingSave) {
       pendingSave = false;
       executeSave();
@@ -229,8 +264,14 @@ async function executeSave() {
 
 // 3. 타이머 무시 즉시 저장 (창 닫기 전 등)
 function forceSaveImmediate() {
-  if (saveTimer) {
-    clearTimeout(saveTimer);
+  const hwpxDirty =
+    typeof currentMemoDocType !== "undefined" &&
+    currentMemoDocType === "hwpx" &&
+    typeof window.ZenHwpxEditor !== "undefined" &&
+    window.ZenHwpxEditor.isDirty();
+  if (saveTimer || hwpxDirty) {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = null;
     executeSave();
   }
 }
@@ -1155,7 +1196,12 @@ function isMemoRecordEmpty(m) {
 
   const contentHTML = String(m.content || "");
   const plainRaw = String(m.plainText || "");
-  if (contentHTML.startsWith("ZENENC::") || plainRaw.startsWith("ZENENC::")) {
+  if (
+    m.docType === "hwpx" ||
+    contentHTML.startsWith("data:application/vnd.hancom.hwpx;base64,") ||
+    contentHTML.startsWith("ZENENC::") ||
+    plainRaw.startsWith("ZENENC::")
+  ) {
     return false;
   }
 

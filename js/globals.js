@@ -13,7 +13,7 @@ const FIREBASE_CONFIG = {
 let backgroundSyncTimer = null;
 
 // 🎯 [앱 전역 상태]
-let db, currentMemoId = null, saveTimer = null, isSaving = false, pendingSave = false, targetNewMemoFolderId = null;
+let db, currentMemoId = null, currentMemoDocType = "quill", saveTimer = null, isSaving = false, pendingSave = false, targetNewMemoFolderId = null;
 let selectedMemos = new Set(), displayedMemos = [], lastSelectedId = null, isLoading = false, typingStartTime = 0;
 let selectedTrashMemos = new Set(), displayedTrashMemos = [], lastSelectedTrashId = null;
 

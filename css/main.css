@@ -9817,3 +9817,281 @@ body.light-theme .bh-prompt-send-btn:disabled {
 .zen-mobile-auth-btn {
     display: none;
 }
+
+/* ============================================================================
+   [V1.13.0] 한글 문서(HWPX) 통합 편집기 & 양방향 전환 Zen 스타일
+   ============================================================================ */
+.col-left.collapsed #zen-new-hwpx-btn {
+    display: none !important;
+}
+
+.zen-hwpx-new-btn {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    cursor: pointer;
+    user-select: none;
+    caret-color: transparent;
+    transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.zen-hwpx-new-btn:hover {
+    background: var(--surface-hover);
+    color: var(--text-main);
+    border-color: var(--border);
+}
+
+.zen-hwpx-new-btn svg {
+    width: 16px;
+    height: 16px;
+    display: block;
+    flex-shrink: 0;
+}
+
+.tree-doc-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 16px;
+    padding: 0 5px;
+    margin-left: 5px;
+    border-radius: 4px;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+    color: var(--text-muted);
+    background: rgba(148, 163, 184, 0.14);
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    flex-shrink: 0;
+    line-height: 1;
+}
+
+body.light-theme .tree-doc-badge {
+    color: #475569;
+    background: #eef2f6;
+    border-color: #dce3ec;
+}
+
+.tree-row.is-active .tree-doc-badge,
+.tree-row.active .tree-doc-badge {
+    color: var(--accent);
+    border-color: rgba(59, 130, 246, 0.3);
+    background: rgba(59, 130, 246, 0.08);
+}
+
+.zen-hwpx-convert-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 10px;
+    margin-right: 4px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-main);
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+    caret-color: transparent;
+    flex-shrink: 0;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.zen-hwpx-convert-chip:hover {
+    background: var(--surface-hover);
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.col-center.is-hwpx-mode {
+    overflow: hidden;
+}
+
+.col-center.is-hwpx-mode .editor-header {
+    padding: 20px 54px 12px 22px;
+    max-width: none;
+    gap: 12px;
+    align-items: center;
+    border-bottom: 1px solid var(--border);
+}
+
+.col-center.is-hwpx-mode #memo-title-input {
+    flex: 1;
+    min-width: 0;
+    width: auto;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+}
+
+.col-center.is-hwpx-mode .editor-actions {
+    flex-shrink: 0;
+}
+
+.col-center.is-hwpx-mode .status-container {
+    position: static;
+    top: auto;
+    right: auto;
+    height: 36px;
+}
+
+.col-center.is-hwpx-mode .quill-wrapper,
+.col-center.is-hwpx-mode .print-hr,
+.col-center.is-hwpx-mode #print-meta-sub {
+    display: none !important;
+}
+
+.zen-hwpx-stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+}
+
+.zen-hwpx-stage.is-hwpx-bg-measuring {
+    position: fixed !important;
+    left: -9999px !important;
+    top: 0 !important;
+    width: 1024px !important;
+    height: 768px !important;
+    display: flex !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+}
+
+.zen-hwpx-frame-mount {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+}
+
+.zen-hwpx-frame {
+    width: 100%;
+    height: 100%;
+    border: none;
+    display: block;
+    background: var(--bg);
+}
+
+.zen-hwpx-loading {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    background: var(--bg);
+    color: var(--text-main);
+    user-select: none;
+}
+
+.zen-hwpx-spinner {
+    width: 24px;
+    height: 24px;
+    border: 2.5px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: zenHwpxSpin 0.8s linear infinite;
+}
+
+@keyframes zenHwpxSpin {
+    to { transform: rotate(360deg); }
+}
+
+.zen-hwpx-loading-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text-main);
+}
+
+.zen-hwpx-loading-sub {
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.zen-hwpx-mobile-view {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px 16px 24px;
+    overflow-y: auto;
+}
+
+.zen-hwpx-mobile-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+}
+
+.zen-hwpx-mobile-banner-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.zen-hwpx-mobile-banner-text strong {
+    font-size: 13px;
+    color: var(--text-main);
+}
+
+.zen-hwpx-mobile-banner-text span {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    word-break: keep-all;
+}
+
+.zen-hwpx-mobile-dl-btn {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-hover);
+    color: var(--text-main);
+    font-size: 12px;
+    font-weight: 600;
+    flex-shrink: 0;
+    cursor: pointer;
+}
+
+.zen-hwpx-mobile-dl-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.zen-hwpx-mobile-preview {
+    flex: 1;
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text-main);
+    font-size: 14px;
+    line-height: 1.65;
+    white-space: pre-wrap;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+}

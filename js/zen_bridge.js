@@ -1049,12 +1049,21 @@
 
         const titleInputEl = document.getElementById("memo-title-input");
         const rawTitle = (titleInputEl ? titleInputEl.value : "").trim() || "제목 없는 일정";
+        const isHwpxDoc = typeof currentMemoDocType !== "undefined" && currentMemoDocType === "hwpx";
         const hasQuill = typeof quill !== "undefined" && quill && quill.root;
-        const rawHtml = hasQuill ? getCleanQuillElementHtml(quill.root) : "";
-        const plainText = hasQuill ? (quill.getText() || "").replace(/\n+$/, "") : "";
+        let rawHtml = "";
+        let plainText = "";
+        if (isHwpxDoc && typeof window.ZenHwpxEditor !== "undefined") {
+            rawHtml = window.ZenHwpxEditor.exportCurrentHtml() || "";
+            plainText = (window.ZenHwpxEditor.getCurrentPlainText() || "").replace(/\n+$/, "");
+        } else if (hasQuill) {
+            rawHtml = getCleanQuillElementHtml(quill.root);
+            plainText = (quill.getText() || "").replace(/\n+$/, "");
+        }
+        const tempNode = isHwpxDoc ? (() => { const d = document.createElement("div"); d.innerHTML = rawHtml; return d; })() : (hasQuill ? quill.root : null);
         const detectedDate = detectScheduleDateFromNote(rawTitle, plainText);
-        const detectedTime = detectScheduleTimeFromNote(hasQuill ? quill.root : null, plainText, detectedDate);
-        const detectedLocation = detectScheduleLocationFromNote(hasQuill ? quill.root : null, plainText);
+        const detectedTime = detectScheduleTimeFromNote(tempNode, plainText, detectedDate);
+        const detectedLocation = detectScheduleLocationFromNote(tempNode, plainText);
 
         stsSnapshot = {
             rawTitle,

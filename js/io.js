@@ -665,9 +665,14 @@ async function exportHTML() {
   closeAllPanelsMobile();
   const meta = await getCurrentMemoDetails();
   const t = getTitle();
-  const c = getHtmlWithSelectState();
+  const isHwpxDoc = typeof currentMemoDocType !== "undefined" && currentMemoDocType === "hwpx";
+  const c = isHwpxDoc && typeof window.ZenHwpxEditor !== "undefined"
+    ? window.ZenHwpxEditor.exportCurrentHtml()
+    : getHtmlWithSelectState();
   const updatedAtStr = formatExportDate(meta.updatedAt || meta.createdAt);
-  const plainText = quill.getText();
+  const plainText = isHwpxDoc && typeof window.ZenHwpxEditor !== "undefined"
+    ? window.ZenHwpxEditor.getCurrentPlainText()
+    : quill.getText();
   const tags = extractHashTags(plainText);
   const tagPills = tags.length > 0
     ? `<span class="zen-meta-item">${tags.map((tag) => '#' + escapeHtml(tag)).join(' ')}</span>`
@@ -730,9 +735,14 @@ async function exportPDF() {
 
   const meta = await getCurrentMemoDetails();
   const t = getTitle();
-  const c = getHtmlWithSelectState();
+  const isHwpxDoc = typeof currentMemoDocType !== "undefined" && currentMemoDocType === "hwpx";
+  const c = isHwpxDoc && typeof window.ZenHwpxEditor !== "undefined"
+    ? window.ZenHwpxEditor.exportCurrentHtml()
+    : getHtmlWithSelectState();
   const updatedAtStr = formatExportDate(meta.updatedAt || meta.createdAt);
-  const plainText = quill.getText();
+  const plainText = isHwpxDoc && typeof window.ZenHwpxEditor !== "undefined"
+    ? window.ZenHwpxEditor.getCurrentPlainText()
+    : quill.getText();
   const tags = extractHashTags(plainText);
   const tagStr = tags.length > 0 ? tags.map((tg) => '#' + escapeHtml(tg)).join(' ') : '';
 
@@ -801,7 +811,10 @@ async function exportTXT() {
   closeAllPanelsMobile();
   const meta = await getCurrentMemoDetails();
   const t = getTitle();
-  const plainText = quill.getText();
+  const isHwpxDoc = typeof currentMemoDocType !== "undefined" && currentMemoDocType === "hwpx";
+  const plainText = isHwpxDoc && typeof window.ZenHwpxEditor !== "undefined"
+    ? window.ZenHwpxEditor.getCurrentPlainText()
+    : quill.getText();
   const tags = extractHashTags(plainText);
   const updatedAtStr = formatExportDate(meta.updatedAt || meta.createdAt);
   const tagsSuffix = tags.length > 0 ? `  ${tags.map((tag) => '#' + tag).join(' ')}` : '';
@@ -821,12 +834,22 @@ async function exportTXT() {
 async function exportJSON() {
   closeAllPanelsMobile();
   const meta = await getCurrentMemoDetails();
-  const plainText = quill.getText();
+  const isHwpxDoc = typeof currentMemoDocType !== "undefined" && currentMemoDocType === "hwpx";
+  const snap = isHwpxDoc && typeof window.ZenHwpxEditor !== "undefined"
+    ? window.ZenHwpxEditor.exportCurrentSnapshotSync()
+    : null;
+  const plainText = isHwpxDoc && typeof window.ZenHwpxEditor !== "undefined"
+    ? ((snap && snap.ok && snap.plainText) || window.ZenHwpxEditor.getCurrentPlainText())
+    : quill.getText();
+  const contentVal = isHwpxDoc
+    ? ((snap && snap.ok && snap.content) || "")
+    : quill.root.innerHTML;
   const tags = extractHashTags(plainText);
 
   const jsonPayload = {
     schemaVersion: "2.0",
     type: "ZenMemo",
+    docType: isHwpxDoc ? "hwpx" : "quill",
     id: meta.id,
     syncId: meta.syncId,
     title: meta.title,
@@ -835,7 +858,7 @@ async function exportJSON() {
     createdAt: meta.createdAt,
     updatedAt: meta.updatedAt,
     exportedAt: Date.now(),
-    content: quill.root.innerHTML,
+    content: contentVal,
     plainText: plainText
   };
 
@@ -871,14 +894,23 @@ async function exportMYNS() {
   }
 
   const meta = await getCurrentMemoDetails();
-  const plainText = quill.getText();
+  const isHwpxDoc = typeof currentMemoDocType !== "undefined" && currentMemoDocType === "hwpx";
+  const snap = isHwpxDoc && typeof window.ZenHwpxEditor !== "undefined"
+    ? window.ZenHwpxEditor.exportCurrentSnapshotSync()
+    : null;
+  const plainText = isHwpxDoc && typeof window.ZenHwpxEditor !== "undefined"
+    ? ((snap && snap.ok && snap.plainText) || window.ZenHwpxEditor.getCurrentPlainText())
+    : quill.getText();
   const tags = extractHashTags(plainText);
-  const contentHtml = getHtmlWithSelectState();
+  const contentHtml = isHwpxDoc
+    ? ((snap && snap.ok && snap.content) || "")
+    : getHtmlWithSelectState();
 
   const sharePayload = {
     schemaVersion: 1,
     type: "MYNoteShare",
     app: "MY 노트",
+    docType: isHwpxDoc ? "hwpx" : "quill",
     title: meta.title,
     tags: tags,
     createdAt: meta.createdAt,
@@ -916,6 +948,7 @@ function parseSharedNoteJson(rawContent, fileName = "") {
             `공유 받은 노트 ${idx + 1}`;
           return {
             type: "MYNoteShare",
+            docType: item.docType === "hwpx" || String(item.content || "").startsWith("data:application/vnd.hancom.hwpx;base64,") ? "hwpx" : "quill",
             title: itemTitle,
             content: typeof item.content === "string" ? item.content : "",
             plainText: typeof item.plainText === "string" ? item.plainText : "",
@@ -935,6 +968,7 @@ function parseSharedNoteJson(rawContent, fileName = "") {
     const title = (parsed.title && String(parsed.title).trim()) || baseName || "공유 받은 노트";
     return {
       type: parsed.type,
+      docType: parsed.docType === "hwpx" || String(parsed.content || "").startsWith("data:application/vnd.hancom.hwpx;base64,") ? "hwpx" : "quill",
       title: title,
       content: typeof parsed.content === "string" ? parsed.content : "",
       plainText: typeof parsed.plainText === "string" ? parsed.plainText : ""
@@ -944,15 +978,20 @@ function parseSharedNoteJson(rawContent, fileName = "") {
   }
 }
 
-function saveSharedNoteToDesktop(title, htmlContent, plainTextContent = "", updatedAt = Date.now()) {
+function saveSharedNoteToDesktop(title, htmlContent, plainTextContent = "", updatedAt = Date.now(), docType = "quill") {
   return new Promise((resolve, reject) => {
     if (!db) {
       reject(new Error("DB not ready"));
       return;
     }
     const desktopId = typeof globalDesktopFolderId !== "undefined" ? globalDesktopFolderId : null;
+    const resolvedDocType =
+      docType === "hwpx" || String(htmlContent || "").startsWith("data:application/vnd.hancom.hwpx;base64,")
+        ? "hwpx"
+        : "quill";
     const memoData = {
       title: title || "공유 받은 노트",
+      docType: resolvedDocType,
       content: htmlContent || "",
       plainText: plainTextContent || "",
       updatedAt: updatedAt,
@@ -1097,6 +1136,7 @@ async function exportMemoByIdAsMYNS(memoId) {
     schemaVersion: 1,
     type: "MYNoteShare",
     app: "MY 노트",
+    docType: m.docType === "hwpx" || String(contentHtml || "").startsWith("data:application/vnd.hancom.hwpx;base64,") ? "hwpx" : "quill",
     title: titleStr,
     tags: tags,
     createdAt: m.createdAt || m.updatedAt || Date.now(),
@@ -1182,12 +1222,20 @@ async function exportMemosByIdsAsMYNS(memoIds) {
   for (let i = 0; i < targetRecords.length; i++) {
     const m = targetRecords[i];
     const isCurActive = hasCur && Number(m.id) === Number(currentMemoId);
-    let contentHtml = isCurActive && typeof getHtmlWithSelectState === "function"
-      ? getHtmlWithSelectState()
-      : (m.content || "");
-    let plainText = isCurActive && typeof quill !== "undefined" && quill
-      ? quill.getText()
-      : (m.plainText || "");
+    const isItemHwpx = m.docType === "hwpx" || String(m.content || "").startsWith("data:application/vnd.hancom.hwpx;base64,");
+    const curSnap = (isCurActive && isItemHwpx && typeof window.ZenHwpxEditor !== "undefined")
+      ? window.ZenHwpxEditor.exportCurrentSnapshotSync()
+      : null;
+    let contentHtml = (curSnap && curSnap.ok)
+      ? curSnap.content
+      : (isCurActive && !isItemHwpx && typeof getHtmlWithSelectState === "function"
+        ? getHtmlWithSelectState()
+        : (m.content || ""));
+    let plainText = (curSnap && curSnap.ok)
+      ? curSnap.plainText
+      : (isCurActive && !isItemHwpx && typeof quill !== "undefined" && quill
+        ? quill.getText()
+        : (m.plainText || ""));
 
     if (String(contentHtml).startsWith("ZENENC::")) {
       contentHtml = await decryptData(contentHtml, currentSecKey);
@@ -1207,6 +1255,7 @@ async function exportMemosByIdsAsMYNS(memoIds) {
       schemaVersion: 1,
       type: "MYNoteShare",
       app: "MY 노트",
+      docType: isItemHwpx ? "hwpx" : "quill",
       title: titleStr,
       tags,
       createdAt: m.createdAt || m.updatedAt || Date.now(),
@@ -1282,6 +1331,7 @@ async function importSharedNotePayload(rawContent, fileName = "") {
             item.content,
             item.plainText,
             baseTime + i,
+            item.docType || "quill",
           );
           createdCount++;
           if (!firstOpenId && newId) firstOpenId = newId;
@@ -1324,7 +1374,7 @@ async function importSharedNotePayload(rawContent, fileName = "") {
       return duplicateMemo.id;
     }
 
-    const newId = await saveSharedNoteToDesktop(parsed.title, parsed.content, parsed.plainText, Date.now());
+    const newId = await saveSharedNoteToDesktop(parsed.title, parsed.content, parsed.plainText, Date.now(), parsed.docType || "quill");
     if (typeof loadMemoList === "function") loadMemoList(true);
     if (typeof updateUnsyncedCount === "function") updateUnsyncedCount();
     if (newId && typeof loadMemo === "function") {
@@ -1401,9 +1451,9 @@ window.handleIncomingSharedNoteFile = handleIncomingSharedNoteFile;
 window.flushPendingSharedFiles = flushPendingSharedFiles;
 
 // 🎯 [V3.3.3] HTML/Quill 에디터 내용을 깔끔한 마크다운(.md) 문법으로 변환
-function convertQuillToMarkdown() {
+function convertQuillToMarkdown(customHtml = null) {
   const container = document.createElement("div");
-  container.innerHTML = quill.root.innerHTML;
+  container.innerHTML = customHtml !== null ? String(customHtml || "") : quill.root.innerHTML;
 
   // 인라인 노드들을 마크다운 기호로 재귀 변환
   function convertInline(node) {
@@ -1622,9 +1672,14 @@ async function exportMD() {
   closeAllPanelsMobile();
   const meta = await getCurrentMemoDetails();
   const t = getTitle();
-  const plainText = quill.getText();
+  const isHwpxDoc = typeof currentMemoDocType !== "undefined" && currentMemoDocType === "hwpx";
+  const plainText = isHwpxDoc && typeof window.ZenHwpxEditor !== "undefined"
+    ? window.ZenHwpxEditor.getCurrentPlainText()
+    : quill.getText();
   const tags = extractHashTags(plainText);
-  const mdContent = convertQuillToMarkdown();
+  const mdContent = isHwpxDoc && typeof window.ZenHwpxEditor !== "undefined"
+    ? convertQuillToMarkdown(window.ZenHwpxEditor.exportCurrentHtml())
+    : convertQuillToMarkdown();
 
   let frontmatter = `---\ntitle: "${t.replace(/"/g, '\\"')}"\nupdated: "${formatExportDate(meta.updatedAt || meta.createdAt)}"\n`;
   if (tags.length > 0) {
@@ -2006,6 +2061,14 @@ function convertMarkdownToHTML(mdText, options = {}) {
 // 🎯 [V4.5.3] 인쇄하기 (내부 폴더 제거 + 단정한 Zen 헤더 + 불필요 푸터 비표시)
 async function handlePrint() {
   closeAllPanelsMobile();
+  if (
+    typeof currentMemoDocType !== "undefined" &&
+    currentMemoDocType === "hwpx" &&
+    typeof window.ZenHwpxEditor !== "undefined" &&
+    window.ZenHwpxEditor.isHwpxEditorSupportedOnDevice()
+  ) {
+    if (window.ZenHwpxEditor.triggerPrint()) return;
+  }
   try {
     const meta = await getCurrentMemoDetails();
     const plainText = quill.getText();
@@ -3096,6 +3159,14 @@ function handleFileImport(e) {
   const isImage = file.type.startsWith("image/");
   const isPdf = fileExt === "pdf";
 
+  if (fileExt === "hwpx" || fileExt === "hwp") {
+    e.target.value = "";
+    if (typeof window.ZenHwpxEditor !== "undefined") {
+      window.ZenHwpxEditor.importHwpxOrHwpFile(file);
+    }
+    return;
+  }
+
   // --- [Case 1] 이미지 파일일 때: 현재 편집 중인 노트 본문에 바로 삽입 ---
   if (isImage) {
     const reader = new FileReader();
@@ -3274,11 +3345,22 @@ function handleFileImport(e) {
           });
           return;
         } else if (parsed.type === "ZenMemo") {
-          createNewMemo();
-          isLoading = false;
-          document.getElementById("memo-title-input").value = parsed.title || fileName.replace(/\.[^/.]+$/, "");
-          quill.root.innerHTML = parsed.content || "";
-          executeSave();
+          if (
+            (parsed.docType === "hwpx" || String(parsed.content || "").startsWith("data:application/vnd.hancom.hwpx;base64,")) &&
+            typeof window.ZenHwpxEditor !== "undefined"
+          ) {
+            const bytes = window.ZenHwpxEditor.base64ToUint8Array(parsed.content || "");
+            const hwpxFile = new File([bytes], (parsed.title || fileName.replace(/\.[^/.]+$/, "")) + ".hwpx", {
+              type: "application/vnd.hancom.hwpx",
+            });
+            await window.ZenHwpxEditor.importHwpxOrHwpFile(hwpxFile);
+          } else {
+            createNewMemo();
+            isLoading = false;
+            document.getElementById("memo-title-input").value = parsed.title || fileName.replace(/\.[^/.]+$/, "");
+            quill.root.innerHTML = parsed.content || "";
+            executeSave();
+          }
         } else {
           zenAlert("지원하지 않는 JSON 형식입니다.", { title: "불러오기 오류", warning: true });
         }
@@ -3361,7 +3443,7 @@ function isImportableFile(file) {
   if (!file) return false;
   if (file.type && file.type.startsWith("image/")) return true;
   const ext = (file.name || "").split(".").pop().toLowerCase();
-  return ["myns", "html", "htm", "txt", "md", "markdown", "pdf", "json", "png", "jpg", "jpeg", "gif", "webp", "svg", "bmp"].includes(ext);
+  return ["hwpx", "hwp", "myns", "html", "htm", "txt", "md", "markdown", "pdf", "json", "png", "jpg", "jpeg", "gif", "webp", "svg", "bmp"].includes(ext);
 }
 
 /**
@@ -3486,10 +3568,24 @@ async function parseImportableFile(file) {
 async function processDroppedFiles(files) {
   if (!files || files.length === 0) return;
 
+  const hwpxDropFiles = [];
+  const otherFiles = [];
+  for (const f of files) {
+    if (/\.(hwpx|hwp)$/i.test((f && f.name) || "")) {
+      hwpxDropFiles.push(f);
+    } else {
+      otherFiles.push(f);
+    }
+  }
+  if (hwpxDropFiles.length > 0 && typeof window.ZenHwpxEditor !== "undefined") {
+    await window.ZenHwpxEditor.importHwpxOrHwpFiles(hwpxDropFiles);
+    if (otherFiles.length === 0) return;
+  }
+
   const supportedFiles = [];
   const unsupportedFileNames = [];
 
-  for (const f of files) {
+  for (const f of otherFiles) {
     if (isImportableFile(f)) {
       supportedFiles.push(f);
     } else {
@@ -3823,6 +3919,22 @@ async function insertPdfIntoCurrentMemo(file) {
  */
 async function insertImagesIntoCurrentMemo(files) {
   if (!files || files.length === 0) return;
+  if (
+    typeof currentMemoDocType !== "undefined" &&
+    currentMemoDocType === "hwpx" &&
+    typeof window.ZenHwpxEditor !== "undefined"
+  ) {
+    let inserted = 0;
+    for (const file of files) {
+      if (file.type.startsWith("image/")) {
+        if (await window.ZenHwpxEditor.insertImageFile(file)) inserted++;
+      }
+    }
+    if (inserted > 0 && typeof showToast === "function") {
+      showToast(inserted === 1 ? "이미지를 한글 문서에 삽입했습니다." : `${inserted}개의 이미지를 한글 문서에 삽입했습니다.`);
+    }
+    return;
+  }
   const range = (typeof quill !== "undefined" && quill.getSelection()) || {
     index: typeof quill !== "undefined" ? Math.max(0, quill.getLength() - 1) : 0
   };
@@ -3904,7 +4016,9 @@ function promptFileDropAction(files) {
   if (!files || files.length === 0) return;
   pendingDroppedFiles = Array.from(files);
 
-  if (pendingDroppedFiles.every((f) => (f.name || "").toLowerCase().endsWith(".myns"))) {
+  if (
+    pendingDroppedFiles.every((f) => /\.(myns|hwpx|hwp)$/i.test((f.name || "")))
+  ) {
     const dropFiles = [...pendingDroppedFiles];
     pendingDroppedFiles = [];
     processDroppedFiles(dropFiles);

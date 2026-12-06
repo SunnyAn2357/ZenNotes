@@ -14,31 +14,31 @@
     <script>window.ZEN_ROOT_DRIVE_LABEL = 'ZenNotes(Z:)'; window.ZEN_DESKTOP_ONLY = false;</script>
 
     <!-- ADS 파비콘 및 iOS 홈 화면 아이콘 풀세트 (GitHub Pages ./ 상대경로) -->
-    <link rel="icon" href="./favicon.ico?v=1.12.1" sizes="48x48">
-    <link rel="icon" href="./favicon.svg?v=1.12.1" type="image/svg+xml">
-    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png?v=1.12.1">
-    <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png?v=1.12.1">
-    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=1.12.1">
+    <link rel="icon" href="./favicon.ico?v=1.13.0" sizes="48x48">
+    <link rel="icon" href="./favicon.svg?v=1.13.0" type="image/svg+xml">
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png?v=1.13.0">
+    <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png?v=1.13.0">
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=1.13.0">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="ZenNotes">
-    <link rel="manifest" href="./manifest.json?v=1.12.1">
+    <link rel="manifest" href="./manifest.json?v=1.13.0">
 
     <link rel="stylesheet" href="lib/pretendard/pretendard.css" />
-    <link rel="stylesheet" href="lib/fonts/code-fonts.css?v=1.12.1" />
+    <link rel="stylesheet" href="lib/fonts/code-fonts.css?v=1.13.0" />
     <link rel="stylesheet" href="lib/fontawesome/css/all.min.css">
     <link rel="stylesheet" href="lib/highlight/atom-one-dark.min.css">
     <link href="lib/quill/quill.snow.css" rel="stylesheet">
     <!-- [V4.9.0] pdf.js 4.10.38 (CVE-2024-4367 패치) - 로컬 번들(외부 CDN 차단) -->
     <script type="module">import * as pdfjsLib from "./lib/pdfjs/pdf.min.mjs"; window.pdfjsLib = pdfjsLib;</script>
     <script src="lib/highlight/highlight.min.js"></script>
-    <script src="lib/highlight/highlight-extra-langs.min.js?v=1.12.1"></script>
+    <script src="lib/highlight/highlight-extra-langs.min.js?v=1.13.0"></script>
     <script src="lib/quill/quill.js"></script>
     <script src="lib/html2pdf/html2pdf.bundle.min.js"></script>
     <script src="lib/filesaver/FileSaver.min.js"></script>
 
-    <link rel="stylesheet" href="css/main.css?v=1.12.1">
-    <link rel="stylesheet" href="css/mobile.css?v=1.12.1">
+    <link rel="stylesheet" href="css/main.css?v=1.13.0">
+    <link rel="stylesheet" href="css/mobile.css?v=1.13.0">
 
 </head>
 
@@ -156,6 +156,14 @@
                 <button class="new-note-btn" onclick="createNewMemoSmart()" title="새 노트 작성"
                     style="color: var(--text-main); font-weight: 600;">
                     <i class="fa-solid fa-pen-to-square"></i> <span class="btn-text">새 노트 작성</span>
+                </button>
+                <button type="button" id="zen-new-hwpx-btn" class="zen-hwpx-new-btn" onclick="createNewHwpxMemo()" title="새 한글 문서" aria-label="새 한글 문서">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M14 2.5H6.5A2 2 0 0 0 4.5 4.5v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8z" />
+                        <polyline points="14 2.5 14 8 19.5 8" />
+                        <line x1="8" y1="12.5" x2="16" y2="12.5" />
+                        <line x1="8" y1="16" x2="13.5" y2="16" />
+                    </svg>
                 </button>
                 <button type="button" id="zen-blackhole-btn" class="zen-blackhole-trigger-btn" onclick="toggleBlackHolePortal()" title="MY AI 문서 분석·요약" aria-label="MY AI 문서 분석·요약">
                     <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -291,6 +299,10 @@
             <input type="text" id="memo-title-input" placeholder="제목 없는 노트">
             <div class="editor-actions">
                 <div class="status-container">
+                    <button type="button" id="btn-convert-hwpx-to-note" class="zen-hwpx-convert-chip" onclick="convertCurrentNoteByDocType()" title="원본 한글 문서를 유지하고 일반 노트 복사본을 만듭니다." style="display: none;">
+                        <i class="fa-solid fa-pen-to-square"></i>
+                        <span>노트로 변환</span>
+                    </button>
                     <span id="status-text" class="status-text" data-ns-text="미동기: 0">미동기: 0</span>
                     <div id="status-dot" class="status-dot logged-out"></div>
                     <button type="button" id="btn-send-to-schedule" class="zen-send-schedule-btn" onclick="openSendToScheduleModal()" title="MY 일정관리로 보내기" aria-label="MY 일정관리로 보내기">
@@ -309,6 +321,24 @@
         <hr class="print-hr">
         <div class="quill-wrapper">
             <div id="editor"></div>
+        </div>
+        <div id="zen-hwpx-stage" class="zen-hwpx-stage" style="display: none;">
+            <div id="zen-hwpx-loading" class="zen-hwpx-loading" style="display: none;">
+                <div class="zen-hwpx-spinner" aria-hidden="true"></div>
+                <div class="zen-hwpx-loading-title">한글 문서 편집기를 준비하고 있습니다...</div>
+                <div class="zen-hwpx-loading-sub">로컬 WebAssembly 문서 엔진을 불러오는 중입니다.</div>
+            </div>
+            <div id="zen-hwpx-frame-mount" class="zen-hwpx-frame-mount"></div>
+        </div>
+        <div id="zen-hwpx-mobile-view" class="zen-hwpx-mobile-view" style="display: none;">
+            <div class="zen-hwpx-mobile-banner">
+                <div class="zen-hwpx-mobile-banner-text">
+                    <strong>한글 문서 미리보기</strong>
+                    <span>한글 문서 편집은 PC 환경에서 지원됩니다.</span>
+                </div>
+                <button type="button" id="zen-hwpx-mobile-download-btn" class="zen-hwpx-mobile-dl-btn" onclick="exportHWPX()">HWPX 다운로드</button>
+            </div>
+            <div id="zen-hwpx-mobile-preview" class="zen-hwpx-mobile-preview"></div>
         </div>
         <div id="print-doc-footer" class="print-doc-footer">MY Notes</div>
 
@@ -380,6 +410,12 @@
                         <span class="btn-text">노트 내용 복사</span>
                     </span>
                 </button>
+                <button type="button" class="util-btn util-btn-note" id="right-note-convert-doc-btn" onclick="convertCurrentNoteByDocType()" title="원본을 유지하고 한글 문서 복사본을 생성합니다.">
+                    <span class="util-btn-left">
+                        <i id="right-note-convert-doc-icon" class="fa-regular fa-file-word"></i>
+                        <span class="btn-text" id="right-note-convert-doc-label">한글로 변환</span>
+                    </span>
+                </button>
                 <button type="button" class="util-btn util-btn-note util-btn-danger-soft" id="right-note-del-btn" onclick="deleteCurrentNoteFromRightPane()">
                     <span class="util-btn-left">
                         <i class="fa-regular fa-trash-can"></i>
@@ -398,6 +434,13 @@
                         <span class="btn-text">공유하기</span>
                     </span>
                     <span class="util-ext-badge">.myns</span>
+                </button>
+                <button class="util-btn util-btn-export" onclick="exportHWPX();">
+                    <span class="util-btn-left">
+                        <i class="fa-regular fa-file-word"></i>
+                        <span class="btn-text">HWPX 저장</span>
+                    </span>
+                    <span class="util-ext-badge">HWPX</span>
                 </button>
                 <button class="util-btn util-btn-export" onclick="exportTXT();">
                     <span class="util-btn-left">
@@ -469,7 +512,7 @@
                     <span class="btn-text">초기화</span>
                 </button>
             </div>
-            <input type="file" id="import-file" accept=".myns, .json, .txt, .html, .md, image/*, .pdf" style="display: none;"
+            <input type="file" id="import-file" accept=".myns, .hwpx, .hwp, .json, .txt, .html, .md, image/*, .pdf" style="display: none;"
                 onchange="handleFileImport(event)">
         </div>
 
@@ -1587,20 +1630,21 @@
         </div>
     </div>
 
-    <script src="js/globals.js?v=1.12.1"></script>
-    <script src="js/db.js?v=1.12.1"></script>
-    <script src="js/ui.js?v=1.12.1"></script>
-    <script src="js/editor.js?v=1.12.1"></script>
-    <script src="js/file_manager.js?v=1.12.1"></script>
-    <script src="js/io.js?v=1.12.1"></script>
-    <script src="js/auth.js?v=1.12.1"></script>
-    <script src="js/zen_bridge.js?v=1.12.1"></script>
+    <script src="js/globals.js?v=1.13.0"></script>
+    <script src="js/db.js?v=1.13.0"></script>
+    <script src="js/ui.js?v=1.13.0"></script>
+    <script src="js/editor.js?v=1.13.0"></script>
+    <script src="js/hwpx_editor.js?v=1.13.0"></script>
+    <script src="js/file_manager.js?v=1.13.0"></script>
+    <script src="js/io.js?v=1.13.0"></script>
+    <script src="js/auth.js?v=1.13.0"></script>
+    <script src="js/zen_bridge.js?v=1.13.0"></script>
 
     <script>
         window.addEventListener('load', () => {
             console.log("=========================================");
             console.log("[ZenNotes] 앱 로딩 완료!");
-            console.log("[ZenNotes] 현재 버전: V1.12.1");
+            console.log("[ZenNotes] 현재 버전: V1.13.0");
             console.log("=========================================");
         });
     </script>

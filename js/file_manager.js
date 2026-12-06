@@ -2572,6 +2572,8 @@ function createNewMemo(folderId = null) {
   if (previousMemoId) purgeMemoIfEmpty(previousMemoId);
 
   currentMemoId = null;
+  if (typeof currentMemoDocType !== "undefined") currentMemoDocType = "quill";
+  if (typeof window.ZenHwpxEditor !== "undefined") window.ZenHwpxEditor.exitHwpxMode();
   selectedMemos.clear();
   lastSelectedId = null;
   document.getElementById("memo-title-input").value = "";
@@ -3695,6 +3697,9 @@ function openSidebarContextMenu(e, meta) {
     const sysType = meta.sysType || (f ? f.isSystem : "");
     if (sysType === "desktop") {
       items.push({ label: "여기에 새 노트", icon: "fa-solid fa-pen-to-square", fn: () => createNoteAction(meta.id) });
+      if (typeof window.ZenHwpxEditor !== "undefined" && window.ZenHwpxEditor.isHwpxEditorSupportedOnDevice()) {
+        items.push({ label: "새 한글 문서", icon: "fa-regular fa-file-word", fn: () => window.ZenHwpxEditor.createNewHwpxMemo(meta.id) });
+      }
       items.push({ label: "하위 폴더 만들기", icon: "fa-solid fa-folder-plus", fn: () => createFolderAction(meta.id) });
       items.push({ divider: true });
       items.push({ label: "하위 모두 펼치기", icon: "fa-solid fa-angles-down", fn: () => subtreeExpandAction(meta.id, true) });
@@ -3728,6 +3733,9 @@ function openSidebarContextMenu(e, meta) {
         }});
       } else {
         items.push({ label: "보안 노트 작성", icon: "fa-solid fa-pen-to-square", fn: () => createNoteAction(meta.id) });
+        if (typeof window.ZenHwpxEditor !== "undefined" && window.ZenHwpxEditor.isHwpxEditorSupportedOnDevice()) {
+          items.push({ label: "새 보안 한글 문서", icon: "fa-regular fa-file-word", fn: () => window.ZenHwpxEditor.createNewHwpxMemo(meta.id) });
+        }
         items.push({ label: "하위 폴더 만들기", icon: "fa-solid fa-folder-plus", fn: () => createFolderAction(meta.id) });
         items.push({ label: "하위 모두 펼치기", icon: "fa-solid fa-angles-down", fn: () => subtreeExpandAction(meta.id, true) });
         items.push({ label: "하위 모두 접기", icon: "fa-solid fa-angles-up", fn: () => subtreeExpandAction(meta.id, false) });
@@ -3745,6 +3753,9 @@ function openSidebarContextMenu(e, meta) {
       items.push({ label: "비상 삭제", icon: "fa-solid fa-triangle-exclamation", danger: true, fn: () => emergencyDeleteSecurity() });
     } else {
       items.push({ label: "이 폴더에 새 노트", icon: "fa-solid fa-pen-to-square", fn: () => createNoteAction(meta.id) });
+      if (typeof window.ZenHwpxEditor !== "undefined" && window.ZenHwpxEditor.isHwpxEditorSupportedOnDevice()) {
+        items.push({ label: "새 한글 문서", icon: "fa-regular fa-file-word", fn: () => window.ZenHwpxEditor.createNewHwpxMemo(meta.id) });
+      }
       items.push({ label: "하위 폴더 만들기", icon: "fa-solid fa-folder-plus", fn: () => createFolderAction(meta.id) });
       items.push({ divider: true });
       items.push({ label: "하위 모두 펼치기", icon: "fa-solid fa-angles-down", fn: () => subtreeExpandAction(meta.id, true) });
@@ -4490,6 +4501,8 @@ function createTreeNoteElement(m, depth, cache, options) {
     : '<i class="fa-regular fa-file-lines tree-note-icon" aria-hidden="true"></i>';
 
   // [V1.9.4] 일반 노트 행에서는 핀 아이콘이 옮겨다니며 오클릭되지 않도록 제거 (상단 고정 영역 핀 및 ... 메뉴 사용)
+  const isHwpx = typeof window.ZenHwpxEditor !== "undefined" && window.ZenHwpxEditor.isHwpxMemoRecord(m);
+  const docBadge = isHwpx ? '<span class="tree-doc-badge">HWPX</span>' : "";
   const pinBadge = "";
   const pathBadge = opts.searchPath
     ? `<span class="tree-search-path">${escapeTreeHtml(opts.searchPath)}</span>`
@@ -4527,6 +4540,7 @@ function createTreeNoteElement(m, depth, cache, options) {
     ${leftIconHtml}
     <span class="tree-note-text">
       <span class="tree-note-title">${escapeTreeHtml(titleText)}</span>
+      ${docBadge}
       ${pathBadge}
     </span>
     ${pinBadge}
@@ -5659,9 +5673,10 @@ async function loadMemo(id) {
         document.title = m.title;
 
         let finalContent = m.content || "";
+        let finalPlainText = m.plainText || "";
 
         // 🎯 [보안 복호화] 본문이 암호화되어 있다면 해독 시도
-        if (isEditingSecureMemo && finalContent.startsWith("ZENENC::")) {
+        if (isEditingSecureMemo && (finalContent.startsWith("ZENENC::") || finalPlainText.startsWith("ZENENC::"))) {
           if (!currentSecKey) {
             showToast("보안 세션이 만료되었습니다. 폴더를 다시 열어주세요.");
             closeFileManager();
@@ -5678,7 +5693,12 @@ async function loadMemo(id) {
             return;
           }
           try {
-            finalContent = await decryptData(finalContent, currentSecKey);
+            if (finalContent.startsWith("ZENENC::")) {
+              finalContent = await decryptData(finalContent, currentSecKey);
+            }
+            if (finalPlainText.startsWith("ZENENC::")) {
+              finalPlainText = await decryptData(finalPlainText, currentSecKey);
+            }
           } catch (err) {
             showToast("복호화에 실패했습니다. 데이터가 손상되었습니다.");
             finalContent =
@@ -5686,7 +5706,22 @@ async function loadMemo(id) {
           }
         }
 
-        quill.root.innerHTML = finalContent;
+        const isHwpxDoc =
+          m.docType === "hwpx" ||
+          String(finalContent || "").startsWith("data:application/vnd.hancom.hwpx;base64,");
+        if (typeof currentMemoDocType !== "undefined") {
+          currentMemoDocType = isHwpxDoc ? "hwpx" : "quill";
+        }
+
+        if (isHwpxDoc && typeof window.ZenHwpxEditor !== "undefined") {
+          quill.root.innerHTML = "";
+          await window.ZenHwpxEditor.enterHwpxMode(m, finalContent, finalPlainText);
+        } else {
+          if (typeof window.ZenHwpxEditor !== "undefined") {
+            window.ZenHwpxEditor.exitHwpxMode();
+          }
+          quill.root.innerHTML = finalContent;
+        }
 
         // 🎯 [V4.2.2] 성공적으로 열람(및 복호화)된 노트를 최근 노트 목록(최대 10개)에 기록
         if (typeof recordRecentNote === "function") {

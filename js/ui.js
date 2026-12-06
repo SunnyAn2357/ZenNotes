@@ -313,7 +313,10 @@ document.getElementById("btn-read-memo").addEventListener("click", function () {
     return;
   }
 
-  const textToRead = quill.getText().trim();
+  const isHwpxDoc = typeof currentMemoDocType !== "undefined" && currentMemoDocType === "hwpx";
+  const textToRead = isHwpxDoc && typeof window.ZenHwpxEditor !== "undefined"
+    ? window.ZenHwpxEditor.getCurrentPlainText().trim()
+    : quill.getText().trim();
   if (!textToRead) return;
 
   const utterance = new SpeechSynthesisUtterance(textToRead);
@@ -1967,6 +1970,9 @@ function applyAppTheme(theme, save = true) {
       console.warn("테마 저장 실패:", e);
     }
   }
+  if (typeof window.ZenHwpxEditor !== "undefined") {
+    window.ZenHwpxEditor.syncTheme(isLight ? "light" : "dark");
+  }
 }
 
 function toggleAppTheme() {
@@ -2256,10 +2262,32 @@ function toggleCurrentNotePinFromRightPane() {
   }, 30);
 }
 
+function syncRightPaneForDocType(docType) {
+  const isHwpx = docType === "hwpx";
+  const btn = document.getElementById("right-note-convert-doc-btn");
+  const label = document.getElementById("right-note-convert-doc-label");
+  const icon = document.getElementById("right-note-convert-doc-icon");
+  if (label) {
+    label.textContent = isHwpx ? "노트로 변환" : "한글로 변환";
+  }
+  if (icon) {
+    icon.className = isHwpx ? "fa-solid fa-pen-to-square" : "fa-regular fa-file-word";
+  }
+  if (btn) {
+    btn.title = isHwpx
+      ? "원본 한글 문서를 유지하고 일반 노트 복사본을 생성합니다."
+      : "원본 노트를 유지하고 한글 문서 복사본을 생성합니다.";
+  }
+}
+window.syncRightPaneForDocType = syncRightPaneForDocType;
+
 async function copyCurrentNoteContentFromRightPane() {
-  const rawText = (typeof quill !== "undefined" && quill)
-    ? quill.getText().replace(/\n+$/, "")
-    : "";
+  const isHwpxDoc = typeof currentMemoDocType !== "undefined" && currentMemoDocType === "hwpx";
+  const rawText = isHwpxDoc && typeof window.ZenHwpxEditor !== "undefined"
+    ? window.ZenHwpxEditor.getCurrentPlainText().replace(/\n+$/, "")
+    : ((typeof quill !== "undefined" && quill)
+      ? quill.getText().replace(/\n+$/, "")
+      : "");
   if (!rawText || !rawText.trim()) {
     showToast("복사할 본문 내용이 없습니다.");
     return;
@@ -2300,6 +2328,14 @@ function printCurrentNoteFromRightPane() {
     if (rp && !rp.classList.contains("is-closed") && typeof toggleRightPane === "function") {
       toggleRightPane();
     }
+  }
+  if (
+    typeof currentMemoDocType !== "undefined" &&
+    currentMemoDocType === "hwpx" &&
+    typeof window.ZenHwpxEditor !== "undefined" &&
+    window.ZenHwpxEditor.isHwpxEditorSupportedOnDevice()
+  ) {
+    if (window.ZenHwpxEditor.triggerPrint()) return;
   }
   if (typeof handlePrint === "function") {
     handlePrint();
