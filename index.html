@@ -1275,8 +1275,22 @@
                 </button>
             </div>
             <div class="zen-sts-body">
-                <div class="zen-sts-row-top">
-                    <div class="zen-sts-field">
+                <div id="sts-multi-events-section" class="zen-sts-multi-section" style="display: none;">
+                    <div class="zen-sts-multi-head">
+                        <div class="zen-sts-multi-title-wrap">
+                            <span class="zen-sts-label">공문 세부 일정 일괄 선택</span>
+                            <span id="sts-multi-events-count" class="zen-sts-multi-count">0건 선택</span>
+                        </div>
+                        <div class="zen-sts-multi-actions">
+                            <button type="button" id="sts-multi-toggle-all-btn" class="zen-sts-mini-btn" onclick="toggleAllStsMultiEvents()">전체 해제</button>
+                            <button type="button" id="sts-multi-single-switch-btn" class="zen-sts-mini-btn" onclick="switchStsToSingleMode()">단일 일정으로 전환</button>
+                        </div>
+                    </div>
+                    <div id="sts-multi-events-list" class="zen-sts-multi-list"></div>
+                    <div class="zen-sts-multi-hint">체크한 세부 일정이 각각의 제목과 마감일로 한 번에 등록됩니다. (아래 중요도·알림·내용 공통 적용)</div>
+                </div>
+                <div id="sts-row-top" class="zen-sts-row-top">
+                    <div id="sts-title-field" class="zen-sts-field">
                         <label class="zen-sts-label" for="sts-title-input">일정 제목 <span class="sts-req-star">*</span></label>
                         <input type="text" id="sts-title-input" class="zen-sts-input" placeholder="일정 제목 입력">
                     </div>
@@ -1289,7 +1303,7 @@
                         </select>
                     </div>
                 </div>
-                <div class="zen-sts-row-dates">
+                <div id="sts-dates-row" class="zen-sts-row-dates">
                     <div class="zen-sts-field">
                         <label class="zen-sts-label" for="sts-start-date">시작일</label>
                         <div class="zen-sts-date-wrap">
@@ -1325,7 +1339,7 @@
                         <input type="text" id="sts-time-input" class="zen-sts-input" inputmode="numeric" maxlength="5" placeholder="09:10" oninput="normalizeSmartScheduleTimeInput(this)">
                     </div>
                 </div>
-                <div class="zen-sts-row-meta">
+                <div id="sts-location-row" class="zen-sts-row-meta">
                     <div class="zen-sts-field">
                         <label class="zen-sts-label" for="sts-location-input">장소 / 제출처</label>
                         <input type="text" id="sts-location-input" class="zen-sts-input" placeholder="장소 또는 제출처 입력">
@@ -1350,7 +1364,7 @@
             <div class="zen-settings-footer zen-sts-footer">
                 <div class="zen-sts-footer-actions">
                     <button type="button" class="zen-sts-btn-cancel" onclick="closeSendToScheduleModal()">취소</button>
-                    <button type="button" class="zen-sts-btn-primary" onclick="sendNoteToScheduleDirectStub()">일정관리로 보내기</button>
+                    <button type="button" id="sts-submit-btn" class="zen-sts-btn-primary" onclick="sendNoteToScheduleDirectStub()">일정관리로 보내기</button>
                 </div>
             </div>
         </div>
@@ -1383,7 +1397,8 @@
                 <canvas id="zen-bh-canvas" class="zen-bh-canvas"></canvas>
                 <div id="zen-bh-status-pill" class="zen-bh-status-pill">
                     <span class="zen-bh-status-dot" aria-hidden="true"></span>
-                    <span id="zen-bh-status-text">공문·쪽지 창이나 (일반) 문서를 블랙홀에 던져 넣으세요.</span>
+                    <span id="zen-bh-status-text">공문·쪽지 창을 클릭하거나 블랙홀에 던져 넣으세요.
+일반 문서를 블랙홀에 던져 넣으면 분석해 드립니다.</span>
                 </div>
             </div>
             <div class="zen-bh-minimal-footer">
@@ -1562,11 +1577,11 @@
             <div class="bh-prompt-footer">
                 <label class="zen-bh-summary-toggle bh-prompt-attach-toggle" for="bh-prompt-attach-toggle">
                     <span class="zen-bh-switch-wrap">
-                        <input type="checkbox" id="bh-prompt-attach-toggle" class="zen-bh-switch-input" checked onchange="handleBhPromptAttachToggleChange()">
+                        <input type="checkbox" id="bh-prompt-attach-toggle" class="zen-bh-switch-input" onchange="handleBhPromptAttachToggleChange()">
                         <span class="zen-bh-switch-track" aria-hidden="true"></span>
                     </span>
                     <span class="zen-bh-summary-copy">
-                        <span class="zen-bh-summary-main">AI 분석시 함께 전송</span>
+                        <span class="zen-bh-summary-main">문서없이 프롬프트만 전송</span>
                         <span id="bh-prompt-attach-desc" class="zen-bh-summary-desc">공문·쪽지·문서 분석시 AI에게 사용자 입력 프롬프트를 함께 전송합니다.</span>
                     </span>
                 </label>

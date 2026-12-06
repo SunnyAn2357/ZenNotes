@@ -669,6 +669,8 @@
     // 4. MY 일정관리로 보내기 모달 (노트 본문 표 · 그림 · 코드블록 · 인용구 100% 그대로 복사/전송)
     // ========================================================================
     let stsSnapshot = null;
+    let stsMultiModeActive = false;
+    let lastBlackHoleScheduleMeta = { memoId: null, title: "", events: [] };
     let bhAutoScheduleTimer = null;
 
     function getLocalTodayIso() {
@@ -1110,6 +1112,15 @@
             chk.checked = (v === "h2" || v === "h1");
         });
 
+        const multiEvents = resolveMultiScheduleEventsForActiveNote(rawTitle, plainText, detectedDate);
+        if (multiEvents.length >= 2) {
+            renderStsMultiEventsList(multiEvents, detectedDate);
+            setStsMultiModeLayout(true);
+        } else {
+            renderStsMultiEventsList([], detectedDate);
+            setStsMultiModeLayout(false);
+        }
+
         modal.style.display = "flex";
         if (typeof window.dismissMobileKeyboardForModal === "function") {
             window.dismissMobileKeyboardForModal();
@@ -1119,9 +1130,228 @@
         } catch { }
         if (!(typeof window.isMobileNoAutoFocus === "function" && window.isMobileNoAutoFocus())) {
             setTimeout(() => {
-                if (elTitle) elTitle.focus();
+                if (stsMultiModeActive) {
+                    const firstTitle = document.querySelector("#sts-multi-events-list .zen-sts-event-title");
+                    if (firstTitle) firstTitle.focus();
+                } else if (elTitle) {
+                    elTitle.focus();
+                }
             }, 40);
         }
+    }
+
+    function parseEventDeadlineToIso(deadlineStr, fallbackDateIso = "") {
+        const s = String(deadlineStr || "").trim();
+        if (s) {
+            const directKor = parseKoreanScheduleDateToIso(s);
+            if (directKor) return directKor;
+            const detected = detectScheduleDateFromNote("", s);
+            if (detected) return detected;
+            const md = s.match(/(\d{1,2})\s*[./월]\s*(\d{1,2})\s*일?/);
+            if (md) {
+                const yr = new Date().getFullYear();
+                const mm = parseInt(md[1], 10);
+                const dd = parseInt(md[2], 10);
+                if (mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31) {
+                    return `${yr}-${pad2(mm)}-${pad2(dd)}`;
+                }
+            }
+        }
+        return fallbackDateIso || "";
+    }
+
+    function extractDetailScheduleEventsFromPlainText(rawTitle, plainText) {
+        const lines = String(plainText || "").split(/\r?\n/);
+        const results = [];
+        for (const rawLine of lines) {
+            const m = rawLine.trim().match(/^\[세부 일정\s*\d+\]\s*(.+)$/);
+            if (!m || !m[1]) continue;
+            const parts = m[1].split("|").map((p) => p.trim()).filter(Boolean);
+            let evTitle = "";
+            let deadlineRaw = "";
+            let location = "";
+            const detailParts = [];
+            for (const part of parts) {
+                const dueMatch = part.match(/^마감\s*[:：]\s*(.+)$/);
+                if (dueMatch) {
+                    deadlineRaw = dueMatch[1].trim();
+                    continue;
+                }
+                const locMatch = part.match(/^제출처\s*[:：]\s*(.+)$/);
+                if (locMatch) {
+                    location = locMatch[1].trim();
+                    continue;
+                }
+                if (!evTitle) {
+                    evTitle = part;
+                } else {
+                    detailParts.push(part);
+                }
+            }
+            const dueDate = parseEventDeadlineToIso(deadlineRaw, "");
+            const time = extractTimeTokenFromSnippet(deadlineRaw || detailParts.join(" "));
+            const finalTitle = evTitle || `${rawTitle} (${deadlineRaw || `일정 ${results.length + 1}`})`;
+            results.push({
+                title: finalTitle,
+                dueDate,
+                time,
+                location,
+                details: detailParts.join(" | ")
+            });
+        }
+        return results;
+    }
+
+    function resolveMultiScheduleEventsForActiveNote(rawTitle, plainText, detectedDate) {
+        const activeId = typeof currentMemoId !== "undefined" ? currentMemoId : null;
+        const cleanTitle = String(rawTitle || "").trim();
+        let sourceEvents = [];
+        if (
+            lastBlackHoleScheduleMeta &&
+            Array.isArray(lastBlackHoleScheduleMeta.events) &&
+            lastBlackHoleScheduleMeta.events.length >= 2 &&
+            ((activeId && lastBlackHoleScheduleMeta.memoId && activeId === lastBlackHoleScheduleMeta.memoId) ||
+             (cleanTitle && lastBlackHoleScheduleMeta.title === cleanTitle))
+        ) {
+            sourceEvents = lastBlackHoleScheduleMeta.events;
+        } else {
+            sourceEvents = extractDetailScheduleEventsFromPlainText(cleanTitle, plainText);
+        }
+
+        if (!Array.isArray(sourceEvents) || sourceEvents.length < 2) return [];
+        return sourceEvents.map((ev, idx) => ({
+            title: String((ev && ev.title) || cleanTitle || `세부 일정 ${idx + 1}`).trim(),
+            dueDate: String((ev && ev.dueDate) || detectedDate || "").trim(),
+            time: String((ev && ev.time) || "").trim(),
+            location: String((ev && ev.location) || "").trim(),
+            details: String((ev && ev.details) || "").trim()
+        }));
+    }
+
+    function renderStsMultiEventsList(events, fallbackDateIso = "") {
+        const listEl = document.getElementById("sts-multi-events-list");
+        if (!listEl) return;
+        listEl.innerHTML = "";
+        if (!Array.isArray(events) || events.length === 0) return;
+
+        const curYearPh = `${new Date().getFullYear()}년 01월 01일`;
+        events.forEach((ev, idx) => {
+            const row = document.createElement("div");
+            row.className = "zen-sts-event-row";
+            row.dataset.time = ev.time || "";
+            row.dataset.location = ev.location || "";
+            row.dataset.idx = String(idx);
+
+            const mainRow = document.createElement("div");
+            mainRow.className = "zen-sts-event-main";
+
+            const chk = document.createElement("input");
+            chk.type = "checkbox";
+            chk.className = "zen-sts-event-check";
+            chk.checked = true;
+            chk.setAttribute("aria-label", `세부 일정 ${idx + 1} 선택`);
+            chk.addEventListener("change", () => {
+                row.classList.toggle("is-unchecked", !chk.checked);
+                syncStsMultiEventsUI();
+            });
+
+            const titleInput = document.createElement("input");
+            titleInput.type = "text";
+            titleInput.className = "zen-sts-input zen-sts-event-title";
+            titleInput.value = ev.title || `세부 일정 ${idx + 1}`;
+            titleInput.placeholder = `일정 ${idx + 1} 제목`;
+
+            const dateInput = document.createElement("input");
+            dateInput.type = "text";
+            dateInput.className = "zen-sts-input zen-sts-event-date";
+            dateInput.setAttribute("inputmode", "numeric");
+            dateInput.maxLength = 16;
+            dateInput.placeholder = curYearPh;
+            const formattedDate = ev.dueDate
+                ? formatIsoToKoreanScheduleDate(ev.dueDate)
+                : (fallbackDateIso ? formatIsoToKoreanScheduleDate(fallbackDateIso) : "");
+            dateInput.value = formattedDate;
+            dateInput._prevDateVal = formattedDate;
+            dateInput.addEventListener("input", () => normalizeSmartScheduleDateInput(dateInput));
+
+            mainRow.appendChild(chk);
+            mainRow.appendChild(titleInput);
+            mainRow.appendChild(dateInput);
+            row.appendChild(mainRow);
+
+            const metaParts = [];
+            if (ev.location) metaParts.push(`제출처: ${ev.location}`);
+            if (ev.time) metaParts.push(`시간: ${ev.time}`);
+            if (ev.details) metaParts.push(ev.details);
+            if (metaParts.length > 0) {
+                const metaEl = document.createElement("div");
+                metaEl.className = "zen-sts-event-meta";
+                metaEl.textContent = metaParts.join(" · ");
+                row.appendChild(metaEl);
+            }
+
+            listEl.appendChild(row);
+        });
+    }
+
+    function syncStsMultiEventsUI() {
+        const sectionEl = document.getElementById("sts-multi-events-section");
+        const countEl = document.getElementById("sts-multi-events-count");
+        const toggleBtn = document.getElementById("sts-multi-toggle-all-btn");
+        const submitBtn = document.getElementById("sts-submit-btn");
+        if (!stsMultiModeActive) {
+            if (sectionEl) sectionEl.style.display = "none";
+            if (submitBtn) submitBtn.textContent = "일정관리로 보내기";
+            return;
+        }
+        const checks = Array.from(document.querySelectorAll("#sts-multi-events-list .zen-sts-event-check"));
+        const total = checks.length;
+        const checkedCount = checks.filter((c) => c.checked).length;
+        if (countEl) {
+            countEl.textContent = `${checkedCount} / ${total}건 선택`;
+        }
+        if (toggleBtn) {
+            toggleBtn.textContent = (total > 0 && checkedCount === total) ? "전체 해제" : "전체 선택";
+        }
+        if (submitBtn) {
+            submitBtn.textContent = checkedCount >= 2
+                ? `일정관리로 보내기 (${checkedCount}건)`
+                : "일정관리로 보내기";
+        }
+    }
+
+    function setStsMultiModeLayout(active) {
+        stsMultiModeActive = Boolean(active);
+        const sectionEl = document.getElementById("sts-multi-events-section");
+        const rowTopEl = document.getElementById("sts-row-top");
+        const titleFieldEl = document.getElementById("sts-title-field");
+        const datesRowEl = document.getElementById("sts-dates-row");
+        const locationRowEl = document.getElementById("sts-location-row");
+        if (sectionEl) sectionEl.style.display = stsMultiModeActive ? "flex" : "none";
+        if (rowTopEl) rowTopEl.classList.toggle("is-multi-mode", stsMultiModeActive);
+        if (titleFieldEl) titleFieldEl.style.display = stsMultiModeActive ? "none" : "";
+        if (datesRowEl) datesRowEl.style.display = stsMultiModeActive ? "none" : "";
+        if (locationRowEl) locationRowEl.style.display = stsMultiModeActive ? "none" : "";
+        syncStsMultiEventsUI();
+    }
+
+    function toggleAllStsMultiEvents() {
+        const checks = Array.from(document.querySelectorAll("#sts-multi-events-list .zen-sts-event-check"));
+        if (checks.length === 0) return;
+        const allChecked = checks.every((c) => c.checked);
+        const nextChecked = !allChecked;
+        checks.forEach((chk) => {
+            chk.checked = nextChecked;
+            const row = chk.closest(".zen-sts-event-row");
+            if (row) row.classList.toggle("is-unchecked", !nextChecked);
+        });
+        syncStsMultiEventsUI();
+    }
+
+    function switchStsToSingleMode() {
+        setStsMultiModeLayout(false);
+        const elTitle = document.getElementById("sts-title-input");
+        if (elTitle) elTitle.focus();
     }
 
     function closeSendToScheduleModal(fromPopstate = false) {
@@ -1142,6 +1372,77 @@
     }
 
     function collectSendToSchedulePayload() {
+        const priority = document.getElementById("sts-priority-select")?.value || "Normal";
+        const elMemoEditor = document.getElementById("sts-memo-editor");
+        const reminders = [];
+        document.querySelectorAll('#send-to-schedule-modal input[name="sts-rem"]:checked').forEach((chk) => {
+            const v = chk.value;
+            if (v === "3" || v === "5") reminders.push(parseInt(v, 10));
+            else reminders.push(v);
+        });
+
+        // 노트 본문(표, 그림, 코드블록, 인용구, 형광펜, 체크리스트, 링크)을 단순화 없이 100% 그대로 복사
+        let finalMemo = "";
+        if (elMemoEditor) {
+            finalMemo = getCleanQuillElementHtml(elMemoEditor);
+        } else if (stsSnapshot && stsSnapshot.rawHtml) {
+            finalMemo = stsSnapshot.rawHtml;
+        }
+
+        const nowIso = new Date().toISOString();
+        const nowMs = Date.now();
+
+        if (stsMultiModeActive) {
+            const rows = Array.from(document.querySelectorAll("#sts-multi-events-list .zen-sts-event-row"));
+            const checkedRows = rows.filter((row) => row.querySelector(".zen-sts-event-check")?.checked);
+            if (checkedRows.length === 0) {
+                if (typeof showToast === "function") showToast("등록할 세부 일정을 1건 이상 선택해 주세요.");
+                return null;
+            }
+            const tasks = [];
+            for (let idx = 0; idx < checkedRows.length; idx++) {
+                const row = checkedRows[idx];
+                const titleInput = row.querySelector(".zen-sts-event-title");
+                const dateInput = row.querySelector(".zen-sts-event-date");
+                if (dateInput) normalizeSmartScheduleDateInput(dateInput);
+                const evTitle = (titleInput?.value || "").trim();
+                if (!evTitle) {
+                    if (typeof showToast === "function") showToast("선택한 세부 일정의 제목을 입력해 주세요.");
+                    titleInput?.focus();
+                    return null;
+                }
+                const rawDue = (dateInput?.value || "").trim();
+                const dueDate = rawDue ? parseKoreanScheduleDateToIso(rawDue) : "";
+                if (!dueDate) {
+                    if (typeof showToast === "function") showToast("선택한 세부 일정의 마감일을 올바르게 입력해 주세요. (예: 2026년 11월 22일)");
+                    dateInput?.focus();
+                    return null;
+                }
+                tasks.push({
+                    id: `task_${nowMs}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+                    title: evTitle,
+                    startDate: dueDate,
+                    dueDate,
+                    time: row.dataset.time || "",
+                    location: row.dataset.location || "",
+                    priority,
+                    ddayMode: "workday",
+                    reminders: reminders.slice(),
+                    tags: [],
+                    memo: finalMemo,
+                    completed: false,
+                    order: idx,
+                    createdAt: nowIso,
+                    updatedAt: nowIso
+                });
+            }
+            return {
+                tasks,
+                recurrings: [],
+                updatedAt: nowIso
+            };
+        }
+
         const title = (document.getElementById("sts-title-input")?.value || "").trim();
         const elStart = document.getElementById("sts-start-date");
         const elDue = document.getElementById("sts-due-date");
@@ -1156,8 +1457,6 @@
         const dueDate = rawDue ? parseKoreanScheduleDateToIso(rawDue) : startDate;
         const time = (elTime?.value || "").trim();
         const location = (document.getElementById("sts-location-input")?.value || "").trim();
-        const priority = document.getElementById("sts-priority-select")?.value || "Normal";
-        const elMemoEditor = document.getElementById("sts-memo-editor");
 
         if (!title) {
             if (typeof showToast === "function") showToast("일정 제목을 입력해 주세요.");
@@ -1176,26 +1475,10 @@
         }
 
         const effectiveStart = startDate && startDate <= dueDate ? startDate : dueDate;
-        const reminders = [];
-        document.querySelectorAll('#send-to-schedule-modal input[name="sts-rem"]:checked').forEach((chk) => {
-            const v = chk.value;
-            if (v === "3" || v === "5") reminders.push(parseInt(v, 10));
-            else reminders.push(v);
-        });
-
-        // 노트 본문(표, 그림, 코드블록, 인용구, 형광펜, 체크리스트, 링크)을 단순화 없이 100% 그대로 복사
-        let finalMemo = "";
-        if (elMemoEditor) {
-            finalMemo = getCleanQuillElementHtml(elMemoEditor);
-        } else if (stsSnapshot && stsSnapshot.rawHtml) {
-            finalMemo = stsSnapshot.rawHtml;
-        }
-
-        const nowIso = new Date().toISOString();
         return {
             tasks: [
                 {
-                    id: "task_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7),
+                    id: "task_" + nowMs + "_" + Math.random().toString(36).slice(2, 7),
                     title,
                     startDate: effectiveStart,
                     dueDate,
@@ -1482,6 +1765,7 @@
     async function sendNoteToScheduleDirectStub() {
         const ddayPayload = collectSendToSchedulePayload();
         if (!ddayPayload) return;
+        const taskCount = Array.isArray(ddayPayload.tasks) ? ddayPayload.tasks.length : 1;
 
         if (isDesktopWebViewEnv()) {
             const payloadJson = JSON.stringify(ddayPayload);
@@ -1489,7 +1773,10 @@
             if (res && res.ok) {
                 closeSendToScheduleModal();
                 if (typeof showToast === "function") {
-                    showToast(res.message || "MY 일정관리에 일정이 등록되었습니다.");
+                    const fallbackMsg = taskCount > 1
+                        ? `MY 일정관리에 일정 ${taskCount}건이 등록되었습니다.`
+                        : "MY 일정관리에 일정이 등록되었습니다.";
+                    showToast((res.launched || taskCount <= 1) ? (res.message || fallbackMsg) : fallbackMsg);
                 }
             } else {
                 if (typeof showToast === "function") {
@@ -1504,7 +1791,11 @@
         if (ok) {
             closeSendToScheduleModal();
             if (typeof showToast === "function") {
-                showToast("온라인 일정관리에 일정이 등록되었습니다.");
+                showToast(
+                    taskCount > 1
+                        ? `온라인 일정관리에 일정 ${taskCount}건이 등록되었습니다.`
+                        : "온라인 일정관리에 일정이 등록되었습니다."
+                );
             }
         } else {
             if (typeof showToast === "function") {
@@ -1516,7 +1807,7 @@
     // ========================================================================
     // 5. 좌측 상단 블랙홀 버튼 + NASA 골드 블랙홀 등장/꿀꺽/퇴장 미니멀 포털
     // ========================================================================
-    const BH_DEFAULT_PROMPT = "공문·쪽지 창이나 (일반) 문서를 블랙홀에 던져 넣으세요.";
+    const BH_DEFAULT_PROMPT = "공문·쪽지 창을 클릭하거나 블랙홀에 던져 넣으세요.\n일반 문서를 블랙홀에 던져 넣으면 분석해 드립니다.";
     const BH_RUNNING_NOTICE = {
         official: "범정부 AI(HCX-GOV)로 공문 본문을 안전하게 분석하고 있습니다.",
         memo: "쪽지 분석 중에는 '마우스·키보드'를 사용하지 마세요. AI가 사용하고 있습니다.",
@@ -5008,17 +5299,36 @@
             const fixedTarget = sanitizeOfficialSubmitTarget(submMatch[1], rawFileText, `${summaryLead}\n${coreContent}`, officialMetaForKp);
             return fixedTarget ? `제출처: ${fixedTarget}` : "";
         }).filter(Boolean);
-        if (modeKey === "official" && Array.isArray(aiData.events) && aiData.events.length > 1) {
+        let scheduleEvents = [];
+        if (modeKey === "official" && Array.isArray(aiData.events) && aiData.events.length > 0) {
             aiData.events.forEach((ev, idx) => {
                 if (!ev) return;
                 const evSubmit = ev.submit_to
                     ? sanitizeOfficialSubmitTarget(ev.submit_to, rawFileText, `${ev.task || ""}\n${ev.details || ""}`, officialMetaForKp)
                     : "";
-                const line = [ev.task, ev.deadline ? `마감: ${ev.deadline}` : "", evSubmit ? `제출처: ${evSubmit}` : "", ev.details]
-                    .filter(Boolean)
-                    .join(" | ");
-                if (line && !keyPoints.includes(line)) {
-                    keyPoints.push(`[세부 일정 ${idx + 1}] ${line}`);
+                const evDeadlineVerified = ev.deadline
+                    ? (rawFileText && !hasImages
+                        ? verifyDateExistsInSourceText(ev.deadline, rawFileText)
+                        : cleanHallucinatedPlaceholder(ev.deadline))
+                    : "";
+                const evDueIso = parseEventDeadlineToIso(evDeadlineVerified || ev.deadline || "", "");
+                const evTime = extractTimeTokenFromSnippet(`${ev.deadline || ""} ${ev.details || ""}`);
+                const evTitle = cleanHallucinatedPlaceholder(ev.task) || rawSubj || rawFileName;
+                const evDetails = cleanHallucinatedPlaceholder(ev.details);
+                scheduleEvents.push({
+                    title: evTitle,
+                    dueDate: evDueIso,
+                    time: evTime,
+                    location: evSubmit,
+                    details: evDetails
+                });
+                if (aiData.events.length > 1) {
+                    const line = [ev.task, ev.deadline ? `마감: ${ev.deadline}` : "", evSubmit ? `제출처: ${evSubmit}` : "", ev.details]
+                        .filter(Boolean)
+                        .join(" | ");
+                    if (line && !keyPoints.includes(line)) {
+                        keyPoints.push(`[세부 일정 ${idx + 1}] ${line}`);
+                    }
                 }
             });
         }
@@ -5043,7 +5353,8 @@
             html,
             targetFolderId: targetNoteFolderId,
             usedRealAi: true,
-            modelName: displayModelBadge
+            modelName: displayModelBadge,
+            scheduleEvents
         };
     }
 
@@ -5392,6 +5703,11 @@
             const titleInput = document.getElementById("memo-title-input");
             if (titleInput) titleInput.value = summaryResult.title || "AI 요약 노트";
             document.title = summaryResult.title || "AI 요약 노트";
+            lastBlackHoleScheduleMeta = {
+                memoId: typeof currentMemoId !== "undefined" ? currentMemoId : null,
+                title: (summaryResult.title || "").trim(),
+                events: Array.isArray(summaryResult.scheduleEvents) ? summaryResult.scheduleEvents : []
+            };
 
             if (typeof quill !== "undefined" && quill && quill.root) {
                 quill.root.innerHTML = summaryResult.html || "<p><br></p>";
@@ -5485,6 +5801,8 @@
         bhCurrentMode = kind;
 
         closeBlackHoleModelDropdown();
+        closeBlackHolePromptModal();
+        closeBlackHolePrivacySettingsModal();
         clearTimeout(bhSwallowTimer1);
         clearTimeout(bhSwallowTimer2);
         clearTimeout(bhExternalCaptureWatchdog);
@@ -5818,7 +6136,7 @@
         if (!bhIsOpen || bhSwallowing) return;
         if (isBhPromptAttachMode()) {
             if (typeof showToast === "function") {
-                showToast("하단 '프롬프트 전송' 스위치를 끄면 지금 전송할 수 있습니다.");
+                showToast("하단 '문서없이 프롬프트만 전송' 스위치를 켜면 지금 전송할 수 있습니다.");
             }
             return;
         }
@@ -7058,7 +7376,7 @@
 
     function isBhPromptAttachMode() {
         const toggleEl = document.getElementById("bh-prompt-attach-toggle");
-        return toggleEl ? Boolean(toggleEl.checked) : true;
+        return toggleEl ? !Boolean(toggleEl.checked) : true;
     }
 
     function updateBhPromptOneShotMeta() {
@@ -7219,6 +7537,8 @@
 
     window.openSendToScheduleModal = openSendToScheduleModal;
     window.closeSendToScheduleModal = closeSendToScheduleModal;
+    window.toggleAllStsMultiEvents = toggleAllStsMultiEvents;
+    window.switchStsToSingleMode = switchStsToSingleMode;
     window.cancelPendingBlackHoleAutoSchedule = cancelPendingBlackHoleAutoSchedule;
     window.normalizeSmartScheduleDateInput = normalizeSmartScheduleDateInput;
     window.normalizeSmartScheduleTimeInput = normalizeSmartScheduleTimeInput;
