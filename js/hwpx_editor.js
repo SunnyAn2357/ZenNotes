@@ -1,15 +1,16 @@
 // ============================================================================
-// [V1.13.3] ZenHwpxEditor — rhwp-studio(WASM) 기반 한글 문서 편집기 & MD↔한글 양방향 변환 엔진
+// [V1.13.4] ZenHwpxEditor — rhwp-studio(WASM) 기반 한글 문서 편집기 & MD↔한글 양방향 변환 엔진
 // ============================================================================
 (function () {
   "use strict";
 
   const HWPX_DATA_PREFIX = "data:application/vnd.hancom.hwpx;base64,";
-  const RHWP_FRAME_SRC = "./lib/rhwp/index.html?v=1.13.3";
+  const RHWP_FRAME_SRC = "./lib/rhwp/index.html?v=1.13.4";
 
   let _frameEl = null;
   let _enginePromise = null;
   let _engineReady = false;
+  let _autosaveCleared = false;
   let _active = false;
   let _isLoadingDoc = false;
   let _dirty = false;
@@ -93,8 +94,48 @@
         skin: "flat",
         skinChosen: true,
       };
+      // MY 노트 자체 IndexedDB 자동 저장을 사용하므로 rhwp 내부 복구용 자동 저장은 비활성화
+      settings.autosave = {
+        ...(settings.autosave || {}),
+        recoveryEnabled: false,
+        idleSaveEnabled: false,
+      };
       localStorage.setItem("rhwp-settings", JSON.stringify(settings));
     } catch {}
+  }
+
+  function clearRhwpAutosaveDbOnce() {
+    if (_autosaveCleared || typeof indexedDB === "undefined") {
+      return Promise.resolve();
+    }
+    _autosaveCleared = true;
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+      const timer = setTimeout(finish, 600);
+      try {
+        const req = indexedDB.deleteDatabase("rhwpStudioAutosave");
+        req.onsuccess = () => {
+          clearTimeout(timer);
+          finish();
+        };
+        req.onerror = () => {
+          clearTimeout(timer);
+          finish();
+        };
+        req.onblocked = () => {
+          clearTimeout(timer);
+          finish();
+        };
+      } catch {
+        clearTimeout(timer);
+        finish();
+      }
+    });
   }
 
   function getFrameDeps() {
@@ -355,11 +396,13 @@
         try {
           const deps = getFrameDeps();
           const wasm = deps && deps.wasm;
+          const ih = deps && typeof deps.getInputHandler === "function" ? deps.getInputHandler() : null;
           if (
             deps &&
             typeof deps.loadDocument === "function" &&
             wasm &&
-            (wasm.doc || typeof wasm.createEmptyDocument === "function") &&
+            wasm.initialized === true &&
+            ih &&
             typeof wasm.findOrCreateFontId === "function"
           ) {
             settled = true;
@@ -384,7 +427,7 @@
   }
 
   async function ensureEngineReady() {
-    if (_engineReady && getFrameDeps()?.wasm) {
+    if (_engineReady && getFrameDeps()?.wasm?.initialized) {
       return getFrameDeps();
     }
     if (_enginePromise) {
@@ -392,6 +435,7 @@
     }
 
     _enginePromise = (async () => {
+      await clearRhwpAutosaveDbOnce();
       try {
         return await bootEngineAttempt(RHWP_FRAME_SRC, 30000);
       } catch (firstErr) {
@@ -408,6 +452,24 @@
       _enginePromise = null;
       cleanupBrokenFrame();
       throw err;
+    }
+  }
+
+  async function ensureBlankDocumentCreated(deps) {
+    if (!deps) return;
+    if (typeof deps.createBlankDocument === "function") {
+      try {
+        await deps.createBlankDocument();
+      } catch {}
+    }
+    const deadline = Date.now() + 2000;
+    while (!(deps.wasm && deps.wasm.doc) && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    if (!(deps.wasm && deps.wasm.doc) && deps.wasm && typeof deps.wasm.createNewDocument === "function") {
+      try {
+        deps.wasm.createNewDocument();
+      } catch {}
     }
   }
 
@@ -481,9 +543,7 @@
           } catch {}
         }
       } else {
-        if (typeof deps.createBlankDocument === "function") {
-          await deps.createBlankDocument();
-        }
+        await ensureBlankDocumentCreated(deps);
         applyDefaultHangulFont(deps);
       }
 
@@ -745,9 +805,7 @@
       return _cachedBlankBytes;
     }
     const deps = await ensureEngineReady();
-    if (typeof deps.createBlankDocument === "function") {
-      await deps.createBlankDocument();
-    }
+    await ensureBlankDocumentCreated(deps);
     applyDefaultHangulFont(deps);
     const bytes = deps.wasm && deps.wasm.doc && deps.wasm.doc.exportHwpx ? deps.wasm.doc.exportHwpx() : null;
     if (!bytes || !bytes.byteLength) {
@@ -782,6 +840,9 @@
         }
       }
 
+      if (!_engineReady && typeof showToast === "function") {
+        showToast("한글 문서 편집기를 준비하고 있습니다...");
+      }
       const blankBytes = await buildBlankHwpxBytes();
       const b64 = uint8ArrayToBase64(blankBytes);
       const { newId } = await insertHwpxOrQuillRecord({
@@ -936,6 +997,9 @@
           : null;
 
     const createdIds = [];
+    if (!_engineReady && typeof showToast === "function") {
+      showToast("한글 문서 편집기를 준비하고 있습니다...");
+    }
     const deps = await ensureEngineReady();
 
     for (const file of list) {
@@ -1437,7 +1501,9 @@
     const parentId = await resolveCurrentParentId();
 
     try {
-      if (typeof showToast === "function") showToast("한글 문서 복사본을 만들고 있습니다...");
+      if (typeof showToast === "function") {
+        showToast(_engineReady ? "한글 문서 복사본을 만들고 있습니다..." : "한글 문서 편집기를 준비하고 있습니다...");
+      }
       const { bytes, plainText } = await buildHwpxFromQuillHtml(sourceTitle, rawHtml);
       const copyTitle = String(sourceTitle || "제목 없는 노트").trim() || "제목 없는 노트";
 
