@@ -10023,7 +10023,8 @@ body.light-theme .bh-prompt-send-btn:disabled {
     width: 1024px !important;
     height: 768px !important;
     display: flex !important;
-    visibility: hidden !important;
+    opacity: 0 !important;
+    z-index: -1 !important;
     pointer-events: none !important;
 }
 

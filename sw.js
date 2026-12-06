@@ -1,5 +1,5 @@
 // 캐시 이름 (앱을 업데이트할 때마다 v2, v3... 로 숫자를 올려주세요!)
-const CACHE_NAME = 'zennotes-cache-v1.13.2';
+const CACHE_NAME = 'zennotes-cache-v1.13.3';
 const NER_MODEL_CACHE_NAME = 'zennotes-ner-model-v1';
 const RHWP_ENGINE_CACHE_NAME = 'zennotes-rhwp-v1';
 
@@ -8,19 +8,19 @@ const STATIC_ASSETS = [
     './',
     './index.html',
     './manifest.json',
-    './lib/fonts/code-fonts.css?v=1.13.2',
-    './lib/highlight/highlight-extra-langs.min.js?v=1.13.2',
-    './css/main.css?v=1.13.2',
-    './css/mobile.css?v=1.13.2',
-    './js/globals.js?v=1.13.2',
-    './js/db.js?v=1.13.2',
-    './js/ui.js?v=1.13.2',
-    './js/editor.js?v=1.13.2',
-    './js/hwpx_editor.js?v=1.13.2',
-    './js/file_manager.js?v=1.13.2',
-    './js/io.js?v=1.13.2',
-    './js/auth.js?v=1.13.2',
-    './js/zen_bridge.js?v=1.13.2',
+    './lib/fonts/code-fonts.css?v=1.13.3',
+    './lib/highlight/highlight-extra-langs.min.js?v=1.13.3',
+    './css/main.css?v=1.13.3',
+    './css/mobile.css?v=1.13.3',
+    './js/globals.js?v=1.13.3',
+    './js/db.js?v=1.13.3',
+    './js/ui.js?v=1.13.3',
+    './js/editor.js?v=1.13.3',
+    './js/hwpx_editor.js?v=1.13.3',
+    './js/file_manager.js?v=1.13.3',
+    './js/io.js?v=1.13.3',
+    './js/auth.js?v=1.13.3',
+    './js/zen_bridge.js?v=1.13.3',
     './favicon.ico',
     './favicon.svg',
     './apple-touch-icon.png',

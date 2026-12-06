@@ -1,11 +1,11 @@
 // ============================================================================
-// [V1.13.2] ZenHwpxEditor — rhwp-studio(WASM) 기반 한글 문서 편집기 & MD↔한글 양방향 변환 엔진
+// [V1.13.3] ZenHwpxEditor — rhwp-studio(WASM) 기반 한글 문서 편집기 & MD↔한글 양방향 변환 엔진
 // ============================================================================
 (function () {
   "use strict";
 
   const HWPX_DATA_PREFIX = "data:application/vnd.hancom.hwpx;base64,";
-  const RHWP_FRAME_SRC = "./lib/rhwp/index.html?v=1.13.2";
+  const RHWP_FRAME_SRC = "./lib/rhwp/index.html?v=1.13.3";
 
   let _frameEl = null;
   let _enginePromise = null;
@@ -134,23 +134,24 @@
     } catch {}
   }
 
-  function applyDefaultPretendardFont(deps) {
+  function applyDefaultHangulFont(deps) {
     try {
       if (!deps || !deps.wasm || !deps.wasm.doc) return;
       const wasm = deps.wasm;
-      const fid = typeof wasm.findOrCreateFontId === "function" ? wasm.findOrCreateFontId("Pretendard") : -1;
+      const DEFAULT_FONT = "함초롱바탕";
+      const fid = typeof wasm.findOrCreateFontId === "function" ? wasm.findOrCreateFontId(DEFAULT_FONT) : -1;
       if (fid !== undefined && fid !== null && fid >= 0 && typeof wasm.updateStyleShapes === "function") {
         const charMods = {
           fontId: fid,
-          fontSize: 1200,
+          fontSize: 1000,
           fontFamilies: [
-            "Pretendard",
-            "Pretendard",
-            "Pretendard",
-            "Pretendard",
-            "Pretendard",
-            "Pretendard",
-            "Pretendard",
+            DEFAULT_FONT,
+            DEFAULT_FONT,
+            DEFAULT_FONT,
+            DEFAULT_FONT,
+            DEFAULT_FONT,
+            DEFAULT_FONT,
+            DEFAULT_FONT,
           ],
         };
         try {
@@ -165,17 +166,17 @@
       if (_frameEl && _frameEl.contentDocument) {
         const fontSelect = _frameEl.contentDocument.getElementById("font-name");
         if (fontSelect) {
-          let opt = fontSelect.querySelector('option[value="Pretendard"]');
+          let opt = fontSelect.querySelector(`option[value="${DEFAULT_FONT}"]`);
           if (!opt) {
             opt = _frameEl.contentDocument.createElement("option");
-            opt.value = "Pretendard";
-            opt.textContent = "Pretendard";
+            opt.value = DEFAULT_FONT;
+            opt.textContent = DEFAULT_FONT;
             fontSelect.insertBefore(opt, fontSelect.firstChild);
           }
-          fontSelect.value = "Pretendard";
+          fontSelect.value = DEFAULT_FONT;
         }
         const sizeInput = _frameEl.contentDocument.getElementById("font-size");
-        if (sizeInput) sizeInput.value = "12.0";
+        if (sizeInput) sizeInput.value = "10.0";
       }
     } catch {}
   }
@@ -293,15 +294,19 @@
     el.style.display = visible ? "flex" : "none";
   }
 
-  async function ensureEngineReady() {
-    if (_engineReady && getFrameDeps()?.wasm) {
-      return getFrameDeps();
+  function cleanupBrokenFrame() {
+    _engineReady = false;
+    _hooksAttached = false;
+    if (_frameEl) {
+      try {
+        _frameEl.remove();
+      } catch {}
+      _frameEl = null;
     }
-    if (_enginePromise) {
-      return await _enginePromise;
-    }
+  }
 
-    _enginePromise = new Promise((resolve, reject) => {
+  function bootEngineAttempt(srcUrl, timeoutMs) {
+    return new Promise((resolve, reject) => {
       const stage = document.getElementById("zen-hwpx-stage");
       const needBgMeasure = stage && getComputedStyle(stage).display === "none";
       if (needBgMeasure) {
@@ -325,15 +330,28 @@
         _frameEl.id = "zen-hwpx-frame";
         _frameEl.className = "zen-hwpx-frame";
         _frameEl.setAttribute("title", "한글 문서 편집기");
-        _frameEl.src = RHWP_FRAME_SRC;
+        _frameEl.src = srcUrl;
         mount.innerHTML = "";
         mount.appendChild(_frameEl);
       }
 
       const startedAt = Date.now();
-      const MAX_WAIT_MS = 20000;
+      let settled = false;
+
+      const finishErr = (msg) => {
+        if (settled) return;
+        settled = true;
+        clearInterval(checkTimer);
+        cleanupBrokenFrame();
+        setLoadingVisible(false);
+        if (needBgMeasure && stage) stage.classList.remove("is-hwpx-bg-measuring");
+        reject(new Error(msg));
+      };
+
+      _frameEl.addEventListener("error", () => finishErr("한글 편집기 프레임을 불러오지 못했습니다."), { once: true });
 
       const checkTimer = setInterval(() => {
+        if (settled) return;
         try {
           const deps = getFrameDeps();
           const wasm = deps && deps.wasm;
@@ -344,11 +362,12 @@
             (wasm.doc || typeof wasm.createEmptyDocument === "function") &&
             typeof wasm.findOrCreateFontId === "function"
           ) {
+            settled = true;
             clearInterval(checkTimer);
             _engineReady = true;
             syncTheme(getParentThemeName());
             attachFrameHooks();
-            applyDefaultPretendardFont(deps);
+            applyDefaultHangulFont(deps);
             resetZoomTo100(deps);
             setLoadingVisible(false);
             if (needBgMeasure && stage) stage.classList.remove("is-hwpx-bg-measuring");
@@ -357,20 +376,37 @@
           }
         } catch {}
 
-        if (Date.now() - startedAt > MAX_WAIT_MS) {
-          clearInterval(checkTimer);
-          _enginePromise = null;
-          setLoadingVisible(false);
-          if (needBgMeasure && stage) stage.classList.remove("is-hwpx-bg-measuring");
-          reject(new Error("한글 문서 엔진 초기화 시간이 초과되었습니다."));
+        if (Date.now() - startedAt > timeoutMs) {
+          finishErr("한글 문서 엔진 초기화 시간이 초과되었습니다.");
         }
-      }, 40);
+      }, 50);
     });
+  }
+
+  async function ensureEngineReady() {
+    if (_engineReady && getFrameDeps()?.wasm) {
+      return getFrameDeps();
+    }
+    if (_enginePromise) {
+      return await _enginePromise;
+    }
+
+    _enginePromise = (async () => {
+      try {
+        return await bootEngineAttempt(RHWP_FRAME_SRC, 30000);
+      } catch (firstErr) {
+        console.warn("[ZenHwpxEditor] 1차 초기화 실패, 프레임 재생성 후 재시도:", firstErr);
+        cleanupBrokenFrame();
+        await new Promise((r) => setTimeout(r, 150));
+        return await bootEngineAttempt(`${RHWP_FRAME_SRC}&retry=1`, 30000);
+      }
+    })();
 
     try {
       return await _enginePromise;
     } catch (err) {
       _enginePromise = null;
+      cleanupBrokenFrame();
       throw err;
     }
   }
@@ -434,18 +470,21 @@
 
       if (rawBytes && rawBytes.byteLength > 0) {
         await deps.loadDocument(rawBytes, `${safeName}.hwpx`);
-        const repaired = repairStandalonePictureParagraphs(deps);
-        if (repaired > 0 && deps.wasm && deps.wasm.doc && typeof deps.wasm.doc.exportHwpx === "function") {
-          const repairedBytes = deps.wasm.doc.exportHwpx();
-          if (repairedBytes && repairedBytes.byteLength > 0) {
-            await deps.loadDocument(repairedBytes, `${safeName}.hwpx`);
-          }
+        // [V1.13.3] 재로딩 없이 문단 레이아웃 캐시만 강제 재계산해 그림-표 겹침을 방지하고 즉시 리페인트
+        const touched = repairAndRelayoutPictureParagraphs(deps, true);
+        if (touched > 0) {
+          try {
+            const eb = deps.eventBus || (deps.getInputHandler && deps.getInputHandler()?.eventBus);
+            if (eb && typeof eb.emit === "function") {
+              eb.emit("document-changed");
+            }
+          } catch {}
         }
       } else {
         if (typeof deps.createBlankDocument === "function") {
           await deps.createBlankDocument();
         }
-        applyDefaultPretendardFont(deps);
+        applyDefaultHangulFont(deps);
       }
 
       syncTheme(getParentThemeName());
@@ -709,7 +748,7 @@
     if (typeof deps.createBlankDocument === "function") {
       await deps.createBlankDocument();
     }
-    applyDefaultPretendardFont(deps);
+    applyDefaultHangulFont(deps);
     const bytes = deps.wasm && deps.wasm.doc && deps.wasm.doc.exportHwpx ? deps.wasm.doc.exportHwpx() : null;
     if (!bytes || !bytes.byteLength) {
       throw new Error("빈 한글 문서를 생성하지 못했습니다.");
@@ -820,17 +859,18 @@
   }
 
   // --------------------------------------------------------------------------
-  // [V1.13.2] 단독 이미지 문단 자동 복원:
-  // rhwp WASM 레이아웃 엔진은 글자 없이 그림만 있는 문단(start === end)을 빈 문단으로 오판해
-  // 화면 렌더링에서 누락시키므로, 문단 끝에 공백 1칸을 보정해 모든 이미지가 표시되도록 복원한다.
+  // [V1.13.2 / V1.13.3] 단독 이미지 문단 복원 & 그림 문단 레이아웃 캐시 재계산:
+  // 1) 글자 없이 그림만 있는 문단(start === end)은 공백 1칸 보정으로 렌더링 누락 복원
+  // 2) 그림이 있는 문단에 오래된 1줄 높이 캐시(<hp:linesegarray>)가 남아 아래 표와 겹치는 현상은
+  //    forceRelayout=true 시 공백 1칸 삽입 후 즉시 삭제(0글자 변경)하여 그림 실제 높이로 강제 재계산한다.
   // --------------------------------------------------------------------------
-  function repairStandalonePictureParagraphs(deps) {
+  function repairAndRelayoutPictureParagraphs(deps, forceRelayout = false) {
     const wasm = deps && deps.wasm;
     const doc = wasm && wasm.doc;
     if (!doc || typeof doc.getParagraphCount !== "function" || typeof doc.getParaBounds !== "function") {
       return 0;
     }
-    let repaired = 0;
+    let touched = 0;
     try {
       const secCount = typeof wasm.getSectionCount === "function" ? Math.max(1, wasm.getSectionCount()) : 1;
       for (let s = 0; s < secCount; s++) {
@@ -849,17 +889,28 @@
           try {
             const boundsRaw = doc.getParaBounds(s, p);
             const bounds = typeof boundsRaw === "string" ? JSON.parse(boundsRaw) : boundsRaw;
-            if (bounds && typeof bounds.start === "number" && bounds.start === bounds.end) {
+            if (!bounds || typeof bounds.start !== "number" || typeof bounds.end !== "number") continue;
+            if (bounds.start === bounds.end) {
               doc.insertText(s, p, bounds.end, " ");
-              repaired++;
+              touched++;
+            } else if (forceRelayout) {
+              doc.insertText(s, p, bounds.end, " ");
+              if (typeof doc.deleteText === "function") {
+                doc.deleteText(s, p, bounds.end, 1);
+              }
+              touched++;
             }
           } catch {}
         }
       }
     } catch (err) {
-      console.warn("[ZenHwpxEditor] repairStandalonePictureParagraphs warning:", err);
+      console.warn("[ZenHwpxEditor] repairAndRelayoutPictureParagraphs warning:", err);
     }
-    return repaired;
+    return touched;
+  }
+
+  function repairStandalonePictureParagraphs(deps) {
+    return repairAndRelayoutPictureParagraphs(deps, false);
   }
 
   async function importHwpxOrHwpFiles(files, targetFolderId = null) {
@@ -1259,7 +1310,7 @@
       if (typeof deps.createBlankDocument === "function") {
         await deps.createBlankDocument();
       }
-      applyDefaultPretendardFont(deps);
+      applyDefaultHangulFont(deps);
 
       const wasm = deps.wasm;
       let insertedInlineImages = 0;
