@@ -2268,15 +2268,22 @@ function syncRightPaneForDocType(docType) {
   const label = document.getElementById("right-note-convert-doc-label");
   const icon = document.getElementById("right-note-convert-doc-icon");
   if (label) {
-    label.textContent = isHwpx ? "노트로 변환" : "한글로 변환";
+    label.textContent = isHwpx ? "노트로 변환" : "HWPX로 변환";
   }
   if (icon) {
-    icon.className = isHwpx ? "fa-solid fa-pen-to-square" : "fa-regular fa-file-word";
+    if (isHwpx) {
+      icon.className = "fa-solid fa-pen-to-square";
+      icon.innerHTML = "";
+    } else {
+      icon.className = "util-hangul-icon";
+      icon.innerHTML =
+        '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4.2" /><line x1="12" y1="6.6" x2="12" y2="8.8" /><line x1="7.4" y1="9.8" x2="16.6" y2="9.8" /><circle cx="12" cy="14.7" r="2.8" /></svg>';
+    }
   }
   if (btn) {
     btn.title = isHwpx
       ? "원본 한글 문서를 유지하고 일반 노트 복사본을 생성합니다."
-      : "원본 노트를 유지하고 한글 문서 복사본을 생성합니다.";
+      : "원본 노트를 유지하고 HWPX 문서 복사본을 생성합니다.";
   }
 }
 window.syncRightPaneForDocType = syncRightPaneForDocType;

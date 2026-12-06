@@ -21,6 +21,10 @@
     --danger-bg: #9f6363;
     --danger-bg-hover: #ad7070;
     --danger-soft-bg: rgba(201, 138, 138, 0.14);
+    --security: #f5a623;
+    --security-hover: #fbbf24;
+    --security-soft-bg: rgba(245, 166, 35, 0.16);
+    --security-border: rgba(245, 166, 35, 0.36);
     --toast-bg: rgba(30,30,32,0.95);
     --toast-text: #e3e3e3;
     --toast-shadow: 0 8px 24px rgba(0,0,0,0.6);
@@ -45,6 +49,10 @@ body.light-theme {
     --danger-bg: #a96565;
     --danger-bg-hover: #945454;
     --danger-soft-bg: rgba(158, 90, 90, 0.09);
+    --security: #e68a00;       /* 선명한 앰버 오렌지·골드 (보안 폴더/모달 포인트) */
+    --security-hover: #cc7a00;
+    --security-soft-bg: rgba(230, 138, 0, 0.11);
+    --security-border: rgba(230, 138, 0, 0.34);
     --toast-bg: rgba(255,255,255,0.98);
     --toast-text: #191c20;
     --toast-shadow: 0 8px 24px rgba(0,0,0,0.18);
@@ -825,7 +833,7 @@ body.light-theme .recent-notes-submenu {
 }
 
 .recent-note-item i.sec-lock-icon {
-    color: #f59e0b !important;
+    color: var(--security) !important;
 }
 
 .recent-note-title {
@@ -1399,7 +1407,18 @@ body.light-theme .right-pane-header {
     flex-shrink: 0;
 }
 
-.util-btn:hover i {
+.util-hangul-icon {
+    width: 18px;
+    height: 18px;
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    color: var(--text-muted);
+    flex-shrink: 0;
+}
+
+.util-btn:hover i,
+.util-btn:hover .util-hangul-icon {
     color: var(--text-main);
 }
 
@@ -3658,19 +3677,19 @@ body.light-theme .fm-quick-btn.is-active {
     align-items: center;
     padding: 3px 10px;
     border-radius: 8px;
-    background: rgba(198, 138, 43, 0.1);
-    border: 1px solid rgba(198, 138, 43, 0.28);
+    background: var(--security-soft-bg);
+    border: 1px solid var(--security-border);
     color: var(--text-main);
     font-weight: 600;
 }
 
 .fm-crumb.is-security-crumb .fm-crumb-sec-icon {
-    color: #c68a2b;
+    color: var(--security);
 }
 
 .fm-crumb.is-security-crumb:hover {
-    background: rgba(198, 138, 43, 0.16);
-    border-color: rgba(198, 138, 43, 0.45);
+    background: var(--security-soft-bg);
+    border-color: var(--security);
 }
 
 .fm-crumb:hover i {
@@ -3770,7 +3789,8 @@ body.light-theme .fm-quick-btn.is-active {
 }
 
 .fm-item-icon.security {
-    color: #f59e0b;
+    color: var(--security);
+    opacity: 0.92;
 }
 
 /* 보안폴더는 노란색 자물쇠 */
@@ -4034,8 +4054,8 @@ body.light-theme #pdf-modal-confirm-btn {
     width: 48px;
     height: 48px;
     border-radius: 14px;
-    background: rgba(198, 138, 43, 0.14);
-    color: #c68a2b;
+    background: var(--security-soft-bg);
+    color: var(--security);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -4044,8 +4064,8 @@ body.light-theme #pdf-modal-confirm-btn {
 }
 
 body:not(.light-theme) .zen-sec-icon-wrap {
-    background: rgba(217, 155, 56, 0.16);
-    color: #e0a94f;
+    background: var(--security-soft-bg);
+    color: var(--security);
 }
 
 .zen-lock-modal-heading {
@@ -4088,9 +4108,9 @@ body:not(.light-theme) .zen-sec-icon-wrap {
 }
 
 .sec-input:focus {
-    border-color: #c68a2b;
+    border-color: var(--security);
     outline: none;
-    box-shadow: 0 0 0 3px rgba(198, 138, 43, 0.16);
+    box-shadow: 0 0 0 3px var(--security-soft-bg);
 }
 
 .zen-lock-modal-actions {
@@ -4128,22 +4148,22 @@ body.light-theme .zen-lock-btn-cancel:hover {
 }
 
 .zen-lock-btn-confirm {
-    background: #b97716;
+    background: var(--security);
     color: #ffffff;
     font-weight: 700;
 }
 
 .zen-lock-btn-confirm:hover {
-    background: #a1650f;
+    background: var(--security-hover);
 }
 
 body:not(.light-theme) .zen-lock-btn-confirm {
-    background: #d99b38;
+    background: var(--security);
     color: #131314;
 }
 
 body:not(.light-theme) .zen-lock-btn-confirm:hover {
-    background: #e3ab50;
+    background: var(--security-hover);
 }
 
 /* 🎯 [V1.9.9] 공용 3단 트리 기반 이동 모달(캐럿 제거 · 높이 고정 · 세로 가이드선 통일) & 보안 모달 상위 스택 */
@@ -6731,16 +6751,16 @@ body.light-theme .tree-folder-icon.is-bh-doc {
 }
 
 .tree-folder-icon.is-security {
-    color: #d99b38;
+    color: var(--security);
 }
 
 .tree-folder-icon.is-security-open {
-    color: #d99b38;
+    color: var(--security);
 }
 
 body.light-theme .tree-folder-icon.is-security,
 body.light-theme .tree-folder-icon.is-security-open {
-    color: #c68a2b;
+    color: var(--security);
 }
 
 .tree-pin-toggle-btn {
@@ -9028,7 +9048,7 @@ textarea,
 
 .zen-dialog-title-wrap.is-warning,
 .zen-dialog-title-wrap.is-warning i {
-    color: #c68a2b;
+    color: var(--security);
 }
 
 .zen-dialog-title-wrap.is-danger,

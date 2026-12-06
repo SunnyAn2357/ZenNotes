@@ -1,11 +1,11 @@
 // ============================================================================
-// [V1.13.0] ZenHwpxEditor — rhwp-studio(WASM) 기반 한글 문서 편집기 & MD↔한글 양방향 변환 엔진
+// [V1.13.2] ZenHwpxEditor — rhwp-studio(WASM) 기반 한글 문서 편집기 & MD↔한글 양방향 변환 엔진
 // ============================================================================
 (function () {
   "use strict";
 
   const HWPX_DATA_PREFIX = "data:application/vnd.hancom.hwpx;base64,";
-  const RHWP_FRAME_SRC = "./lib/rhwp/index.html?v=1.13.0";
+  const RHWP_FRAME_SRC = "./lib/rhwp/index.html?v=1.13.2";
 
   let _frameEl = null;
   let _enginePromise = null;
@@ -434,6 +434,13 @@
 
       if (rawBytes && rawBytes.byteLength > 0) {
         await deps.loadDocument(rawBytes, `${safeName}.hwpx`);
+        const repaired = repairStandalonePictureParagraphs(deps);
+        if (repaired > 0 && deps.wasm && deps.wasm.doc && typeof deps.wasm.doc.exportHwpx === "function") {
+          const repairedBytes = deps.wasm.doc.exportHwpx();
+          if (repairedBytes && repairedBytes.byteLength > 0) {
+            await deps.loadDocument(repairedBytes, `${safeName}.hwpx`);
+          }
+        }
       } else {
         if (typeof deps.createBlankDocument === "function") {
           await deps.createBlankDocument();
@@ -812,6 +819,49 @@
     return { isDrm: false, reason: "" };
   }
 
+  // --------------------------------------------------------------------------
+  // [V1.13.2] 단독 이미지 문단 자동 복원:
+  // rhwp WASM 레이아웃 엔진은 글자 없이 그림만 있는 문단(start === end)을 빈 문단으로 오판해
+  // 화면 렌더링에서 누락시키므로, 문단 끝에 공백 1칸을 보정해 모든 이미지가 표시되도록 복원한다.
+  // --------------------------------------------------------------------------
+  function repairStandalonePictureParagraphs(deps) {
+    const wasm = deps && deps.wasm;
+    const doc = wasm && wasm.doc;
+    if (!doc || typeof doc.getParagraphCount !== "function" || typeof doc.getParaBounds !== "function") {
+      return 0;
+    }
+    let repaired = 0;
+    try {
+      const secCount = typeof wasm.getSectionCount === "function" ? Math.max(1, wasm.getSectionCount()) : 1;
+      for (let s = 0; s < secCount; s++) {
+        const paraCount = doc.getParagraphCount(s);
+        for (let p = 0; p < paraCount; p++) {
+          let hasPic = false;
+          for (let ci = 0; ci < 3; ci++) {
+            try {
+              if (doc.getPictureProperties(s, p, ci)) {
+                hasPic = true;
+                break;
+              }
+            } catch {}
+          }
+          if (!hasPic) continue;
+          try {
+            const boundsRaw = doc.getParaBounds(s, p);
+            const bounds = typeof boundsRaw === "string" ? JSON.parse(boundsRaw) : boundsRaw;
+            if (bounds && typeof bounds.start === "number" && bounds.start === bounds.end) {
+              doc.insertText(s, p, bounds.end, " ");
+              repaired++;
+            }
+          } catch {}
+        }
+      }
+    } catch (err) {
+      console.warn("[ZenHwpxEditor] repairStandalonePictureParagraphs warning:", err);
+    }
+    return repaired;
+  }
+
   async function importHwpxOrHwpFiles(files, targetFolderId = null) {
     const list = Array.from(files || []).filter((f) => /\.(hwpx|hwp)$/i.test((f && f.name) || ""));
     if (list.length === 0) return [];
@@ -854,11 +904,13 @@
 
         _isLoadingDoc = true;
         await deps.loadDocument(rawBytes, file.name);
+        const repaired = repairStandalonePictureParagraphs(deps);
         const doc = deps.wasm && deps.wasm.doc;
         if (!doc || typeof doc.exportHwpx !== "function") {
           throw new Error("문서를 HWPX 표준 형식으로 변환하지 못했습니다.");
         }
-        const hwpxBytes = doc.exportHwpx();
+        const isOrigHwpx = String(file.name || "").toLowerCase().endsWith(".hwpx");
+        const hwpxBytes = isOrigHwpx && repaired === 0 ? rawBytes : doc.exportHwpx();
         const plainText = extractPlainTextFromWasmDoc(doc);
         const title = file.name.replace(/\.(hwpx|hwp)$/i, "").trim() || "제목 없는 한글 문서";
 
@@ -905,32 +957,197 @@
   // --------------------------------------------------------------------------
   // 양방향 복제 변환: Quill(MD) ↔ 한글 문서 (원본 100% 보존)
   // --------------------------------------------------------------------------
-  function makeCopyTitle(baseTitle, suffix) {
-    const clean = String(baseTitle || "제목 없는 노트").trim() || "제목 없는 노트";
-    if (clean.endsWith(suffix)) return clean;
-    const altSuffix = suffix === "(한글)" ? "(노트)" : "(한글)";
-    if (clean.endsWith(altSuffix)) {
-      return clean.slice(0, -altSuffix.length).trim() + " " + suffix;
-    }
-    return `${clean} ${suffix}`;
-  }
-
-  function dataUrlToBlob(dataUrl) {
+  function dataUrlToUint8Info(dataUrl) {
     const m = String(dataUrl || "").match(/^data:([^;]+);base64,([\s\S]+)$/);
     if (!m) return null;
     const mime = m[1] || "image/png";
     const bin = atob(m[2]);
-    const u8 = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-    return { blob: new Blob([u8], { type: mime }), ext: (mime.split("/")[1] || "png").replace("jpeg", "jpg") };
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return {
+      bytes,
+      blob: new Blob([bytes], { type: mime }),
+      ext: (mime.split("/")[1] || "png").replace("jpeg", "jpg").split("+")[0],
+    };
+  }
+
+  async function measureImageDimensions(blob) {
+    try {
+      const img = new Image();
+      const url = URL.createObjectURL(blob);
+      try {
+        img.src = url;
+        await img.decode();
+        return { width: img.naturalWidth || 400, height: img.naturalHeight || 300 };
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    } catch {
+      return { width: 400, height: 300 };
+    }
+  }
+
+  function extractCellLines(cellEl) {
+    if (!cellEl) return [];
+    const blockChildren = Array.from(cellEl.children || []).filter((c) =>
+      /^(P|DIV|LI|H[1-6]|BLOCKQUOTE|PRE)$/i.test(c.tagName)
+    );
+    let rawText = "";
+    if (blockChildren.length > 0) {
+      rawText = blockChildren
+        .map((c) => (c.innerText || c.textContent || "").replace(/\r?\n$/, ""))
+        .join("\n");
+    } else {
+      const clone = cellEl.cloneNode(true);
+      clone.querySelectorAll("br").forEach((br) => br.replaceWith("\n"));
+      rawText = clone.textContent || "";
+    }
+    rawText = rawText.replace(/\u200B/g, "").replace(/\r\n/g, "\n").trim();
+    if (!rawText) return [];
+    return rawText.split("\n");
+  }
+
+  function insertNativeTableFromElement(wasm, paraIdx, tableEl) {
+    const doc = wasm && wasm.doc;
+    if (!doc || typeof doc.createTable !== "function" || !tableEl) {
+      return { ok: false, nextPara: paraIdx };
+    }
+    const rowEls = Array.from(tableEl.querySelectorAll("tr")).filter((tr) =>
+      tr.querySelector("td, th")
+    );
+    const rowCount = rowEls.length;
+    let colCount = 0;
+    rowEls.forEach((tr) => {
+      const count = tr.querySelectorAll("td, th").length;
+      if (count > colCount) colCount = count;
+    });
+    if (rowCount <= 0 || colCount <= 0) {
+      return { ok: false, nextPara: paraIdx };
+    }
+
+    const ctRaw = doc.createTable(0, paraIdx, 0, rowCount, colCount);
+    const ct = typeof ctRaw === "string" ? JSON.parse(ctRaw) : ctRaw;
+    const tblParaIdx = ct && ct.paraIdx !== undefined ? ct.paraIdx : paraIdx;
+    const tblCtrlIdx =
+      ct && ct.controlIdx !== undefined
+        ? ct.controlIdx
+        : ct && ct.ctrlIdx !== undefined
+          ? ct.ctrlIdx
+          : undefined;
+    if (!ct || !ct.ok || tblCtrlIdx === undefined) {
+      return { ok: false, nextPara: paraIdx };
+    }
+
+    for (let r = 0; r < rowCount; r++) {
+      const cellEls = Array.from(rowEls[r].querySelectorAll("td, th"));
+      const isHeaderRow =
+        rowEls[r].parentElement?.tagName === "THEAD" ||
+        cellEls.some((c) => c.tagName === "TH");
+
+      for (let c = 0; c < colCount; c++) {
+        const cellEl = cellEls[c];
+        if (!cellEl) continue;
+        const cellIdx = r * colCount + c;
+        const lines = extractCellLines(cellEl);
+        if (lines.length === 0) continue;
+
+        for (let li = 0; li < lines.length; li++) {
+          const lineTxt = lines[li];
+          if (li > 0 && typeof doc.splitParagraphInCell === "function") {
+            const prevLen =
+              typeof doc.getCellParagraphLength === "function"
+                ? doc.getCellParagraphLength(0, tblParaIdx, tblCtrlIdx, cellIdx, li - 1)
+                : 0;
+            try {
+              doc.splitParagraphInCell(0, tblParaIdx, tblCtrlIdx, cellIdx, li - 1, prevLen, null);
+            } catch {}
+          }
+          if (lineTxt) {
+            try {
+              doc.insertTextInCell(0, tblParaIdx, tblCtrlIdx, cellIdx, li, 0, lineTxt);
+              if (isHeaderRow && typeof doc.applyCharFormatInCell === "function") {
+                doc.applyCharFormatInCell(
+                  0,
+                  tblParaIdx,
+                  tblCtrlIdx,
+                  cellIdx,
+                  li,
+                  0,
+                  lineTxt.length,
+                  JSON.stringify({ bold: true })
+                );
+              }
+            } catch {}
+          }
+        }
+      }
+    }
+
+    // createTable()는 이미 tblParaIdx 뒤에 다음 빈 문단(tblParaIdx + 1)을 자동 생성하므로
+    // splitParagraph(offset=0)을 호출하지 않고 바로 다음 문단 인덱스로 이동한다.
+    const nextPara = tblParaIdx + 1;
+    const totalParas = typeof doc.getParagraphCount === "function" ? doc.getParagraphCount(0) : nextPara + 1;
+    if (nextPara >= totalParas && typeof doc.splitParagraph === "function") {
+      try {
+        const pLen = wasm.getParagraphLength ? wasm.getParagraphLength(0, tblParaIdx) : 0;
+        const spRaw = doc.splitParagraph(0, tblParaIdx, pLen, null);
+        const sp = typeof spRaw === "string" ? JSON.parse(spRaw) : spRaw;
+        if (sp && sp.ok && sp.paraIdx !== undefined) {
+          return { ok: true, nextPara: sp.paraIdx };
+        }
+      } catch {}
+    }
+
+    return { ok: true, nextPara };
+  }
+
+  async function insertImageIntoWasmDoc(wasm, paraIdx, charOff, dataUrl) {
+    const doc = wasm && wasm.doc;
+    if (!doc || typeof doc.insertPicture !== "function") return null;
+    const info = dataUrlToUint8Info(dataUrl);
+    if (!info) return null;
+    const { width: natW, height: natH } = await measureImageDimensions(info.blob);
+    let hwpW = Math.round(natW * 75);
+    let hwpH = Math.round(natH * 75);
+    try {
+      const pageDef = wasm.getPageDef ? wasm.getPageDef(0) : null;
+      if (pageDef && pageDef.width) {
+        const maxW = Math.max(7500, pageDef.width - (pageDef.marginLeft || 0) - (pageDef.marginRight || 0));
+        if (hwpW > maxW) {
+          const ratio = maxW / hwpW;
+          hwpW = Math.round(maxW);
+          hwpH = Math.round(hwpH * ratio);
+        }
+      }
+    } catch {}
+    const resRaw = doc.insertPicture(0, paraIdx, charOff, "", info.bytes, hwpW, hwpH, natW, natH, info.ext, "");
+    const res = typeof resRaw === "string" ? JSON.parse(resRaw) : resRaw;
+    // 단독 이미지 문단 렌더링 보정(공백 1칸)
+    try {
+      const targetPara = res && typeof res.paraIdx === "number" ? res.paraIdx : paraIdx;
+      const bRaw = doc.getParaBounds(0, targetPara);
+      const b = typeof bRaw === "string" ? JSON.parse(bRaw) : bRaw;
+      if (b && typeof b.start === "number" && b.start === b.end) {
+        doc.insertText(0, targetPara, b.end, " ");
+      }
+    } catch {}
+    return res;
   }
 
   function prepareQuillHtmlForHwpx(title, rawHtml) {
     const container = document.createElement("div");
     container.innerHTML = String(rawHtml || "");
 
-    // Quill 내부 UI 요소(<select class="ql-ui">, <span class="ql-ui">) 제거
-    container.querySelectorAll(".ql-ui").forEach((el) => el.remove());
+    // Quill 내부 UI 요소(<select class="ql-ui">, <span class="ql-ui">, 표 컨트롤 툴) 제거
+    container.querySelectorAll(".ql-ui, .ql-table-menus-container, .ql-table-col-tool, .ql-table-row-tool").forEach((el) => el.remove());
+
+    // [V1.13.2] Quill 표 래퍼(.ql-table-wrapper / .ql-table-better) 언래핑 -> 최상위 <table> 직접 노출
+    container.querySelectorAll("div.ql-table-wrapper, div.ql-table-better, .ql-table-temporary").forEach((wrap) => {
+      const tbl = wrap.querySelector("table");
+      if (tbl) {
+        wrap.replaceWith(tbl);
+      }
+    });
 
     // 체크리스트 li[data-list="checked"|"unchecked"]를 명확한 기호 문단으로 변환
     container.querySelectorAll("li[data-list]").forEach((li) => {
@@ -961,7 +1178,7 @@
       box.replaceWith(pre);
     });
 
-    // 이미지 추출(pasteHtml이 img를 누락할 경우 대비)
+    // 이미지 추출(img 단독 문단/인라인 포함)
     const imageUrls = Array.from(container.querySelectorAll("img"))
       .map((img) => img.getAttribute("src") || "")
       .filter((src) => src.startsWith("data:image/"));
@@ -984,6 +1201,54 @@
     };
   }
 
+  function extractHwpxSegmentsFromHolder(holder) {
+    const segments = [];
+    const pushNode = (node) => {
+      if (!node) return;
+      if (node.nodeType === 3) {
+        const txt = node.textContent;
+        if (txt && txt.trim()) {
+          const esc = txt.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+          segments.push({ kind: "html", html: `<p>${esc}</p>`, text: txt });
+        }
+        return;
+      }
+      if (node.nodeType !== 1) return;
+
+      if (node.tagName === "TABLE") {
+        segments.push({ kind: "table", el: node });
+        return;
+      }
+
+      // div 등 일반 컨테이너 안에 TABLE이 섞여 있는 경우 재귀 분해
+      if (node.tagName === "DIV" && node.querySelector("table")) {
+        Array.from(node.childNodes).forEach(pushNode);
+        return;
+      }
+
+      const imgs = Array.from(node.querySelectorAll("img")).filter((im) =>
+        (im.getAttribute("src") || "").startsWith("data:image/")
+      );
+      if (node.tagName === "IMG") {
+        const src = node.getAttribute("src") || "";
+        if (src.startsWith("data:image/")) segments.push({ kind: "image", src });
+        return;
+      }
+      if (imgs.length > 0 && !(node.textContent || "").replace(/\u200B/g, "").trim()) {
+        imgs.forEach((im) => segments.push({ kind: "image", src: im.getAttribute("src") || "" }));
+        return;
+      }
+
+      segments.push({
+        kind: "html",
+        html: node.outerHTML,
+        text: (node.textContent || "").replace(/\u200B/g, "").trim(),
+      });
+    };
+    Array.from(holder.childNodes).forEach(pushNode);
+    return segments;
+  }
+
   async function buildHwpxFromQuillHtml(title, rawHtml) {
     const deps = await ensureEngineReady();
     const { html, imageUrls } = prepareQuillHtmlForHwpx(title, rawHtml);
@@ -997,32 +1262,51 @@
       applyDefaultPretendardFont(deps);
 
       const wasm = deps.wasm;
+      let insertedInlineImages = 0;
       if (wasm && typeof wasm.pasteHtml === "function" && html.trim()) {
-        // rhwp의 pasteHtml은 '표 + 2개 이상 블록'을 한 번에 붙이면 Rust 패닉(unreachable)이 나고
-        // 이후 문서 객체가 잠기므로, 블록을 하나씩 순서대로 붙이고 문단 사이는 splitParagraph로 나눈다.
+        // [V1.13.2] 표(<table>)는 pasteHtml 시 width=0/다중표 잘림이 발생하므로
+        // 네이티브 createTable + insertTextInCell로 직접 생성하고, 이미지(<img>)는 insertPicture로 제 위치에 삽입한다.
         const holder = document.createElement("div");
         holder.innerHTML = html;
-        const segments = [];
-        Array.from(holder.childNodes).forEach((node) => {
-          if (node.nodeType === 1) {
-            segments.push({ html: node.outerHTML, isTable: node.tagName === "TABLE" });
-          } else if (node.nodeType === 3 && node.textContent.trim()) {
-            const esc = node.textContent.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-            segments.push({ html: `<p>${esc}</p>`, isTable: false });
-          }
-        });
+        const segments = extractHwpxSegmentsFromHolder(holder);
 
         let para = 0;
         let off = 0;
         for (let i = 0; i < segments.length; i++) {
           const seg = segments[i];
+          const hasNext = i < segments.length - 1;
           try {
+            if (seg.kind === "table") {
+              const tRes = insertNativeTableFromElement(wasm, para, seg.el);
+              if (tRes.ok) {
+                para = tRes.nextPara;
+                off = 0;
+              }
+              continue;
+            }
+
+            if (seg.kind === "image") {
+              const pRes = await insertImageIntoWasmDoc(wasm, para, off, seg.src);
+              if (pRes && pRes.ok) {
+                insertedInlineImages++;
+                if (hasNext && wasm.doc && typeof wasm.doc.splitParagraph === "function") {
+                  const pLen = wasm.getParagraphLength ? wasm.getParagraphLength(0, pRes.paraIdx) : 0;
+                  const sp = JSON.parse(wasm.doc.splitParagraph(0, pRes.paraIdx, pLen, null));
+                  if (sp && sp.ok && sp.paraIdx !== undefined) {
+                    para = sp.paraIdx;
+                    off = 0;
+                  }
+                }
+              }
+              continue;
+            }
+
             const res = JSON.parse(wasm.pasteHtml(0, para, off, seg.html));
             if (res && res.ok) {
               para = res.paraIdx;
               off = res.charOffset;
             }
-            if (!seg.isTable && i < segments.length - 1) {
+            if (hasNext) {
               const sp = JSON.parse(wasm.doc.splitParagraph(0, para, off, null));
               if (sp && sp.ok && sp.paraIdx !== undefined) {
                 para = sp.paraIdx;
@@ -1030,30 +1314,32 @@
               }
             }
           } catch (segErr) {
-            console.warn("[ZenHwpxEditor] 블록 붙여넣기 실패, 해당 블록은 건너뜁니다:", segErr);
-            break;
+            // [V1.13.2] 한 블록 실패로 뒤쪽 전체 문서를 버리지 않고 평문 폴백 후 계속 진행
+            console.warn("[ZenHwpxEditor] 블록 변환 예외 -> 평문 폴백 계속 진행:", segErr);
+            try {
+              if (seg.text && wasm.doc && typeof wasm.doc.insertText === "function") {
+                wasm.doc.insertText(0, para, off, seg.text);
+                off += seg.text.length;
+              }
+              if (hasNext && wasm.doc && typeof wasm.doc.splitParagraph === "function") {
+                const sp = JSON.parse(wasm.doc.splitParagraph(0, para, off, null));
+                if (sp && sp.ok && sp.paraIdx !== undefined) {
+                  para = sp.paraIdx;
+                  off = 0;
+                }
+              }
+            } catch {}
           }
         }
       }
 
-      // pasteHtml 결과에 이미지 컨트롤이 들어가지 않았으면 별도 삽입 보강
-      if (imageUrls.length > 0 && wasm && wasm.doc) {
-        let exportedCheck = "";
-        try {
-          exportedCheck = exportCurrentHtml();
-        } catch {}
-        if (!/<img\b/i.test(exportedCheck)) {
-          const studio = _frameEl && _frameEl.contentWindow && _frameEl.contentWindow.rhwpStudio;
-          if (studio && typeof studio.insertImageAtCursor === "function") {
-            for (const dataUrl of imageUrls) {
-              const info = dataUrlToBlob(dataUrl);
-              if (info) {
-                try {
-                  await studio.insertImageAtCursor(info.blob, info.ext);
-                } catch {}
-              }
-            }
-          }
+      // 문단 내부에 섞여 있어 별도 처리되지 못한 이미지가 있으면 말미에 보강 삽입
+      if (imageUrls.length > 0 && insertedInlineImages === 0 && wasm && wasm.doc) {
+        for (const dataUrl of imageUrls) {
+          try {
+            const lastPara = Math.max(0, (wasm.doc.getParagraphCount ? wasm.doc.getParagraphCount(0) : 1) - 1);
+            await insertImageIntoWasmDoc(wasm, lastPara, 0, dataUrl);
+          } catch {}
         }
       }
 
@@ -1102,7 +1388,7 @@
     try {
       if (typeof showToast === "function") showToast("한글 문서 복사본을 만들고 있습니다...");
       const { bytes, plainText } = await buildHwpxFromQuillHtml(sourceTitle, rawHtml);
-      const copyTitle = makeCopyTitle(sourceTitle, "(한글)");
+      const copyTitle = String(sourceTitle || "제목 없는 노트").trim() || "제목 없는 노트";
 
       const { newId } = await insertHwpxOrQuillRecord({
         title: copyTitle,
@@ -1182,7 +1468,7 @@
       const rawHtml = exportCurrentHtml();
       const cleanHtml = sanitizeHwpxHtmlForQuill(rawHtml);
       const plainText = getCurrentPlainText();
-      const copyTitle = makeCopyTitle(sourceTitle, "(노트)");
+      const copyTitle = String(sourceTitle || "제목 없는 한글 문서").trim() || "제목 없는 한글 문서";
 
       const { newId } = await insertHwpxOrQuillRecord({
         title: copyTitle,
