@@ -1774,7 +1774,8 @@
         const cx = rect.left + rect.width / 2;
         const cy = rect.top + rect.height / 2;
         const dx = Math.round(cx - window.innerWidth / 2);
-        const dy = Math.round(cy - window.innerHeight / 2);
+        const targetCenterY = Math.min(window.innerHeight / 2, Math.round(10 + (shell.offsetHeight || 506) / 2));
+        const dy = Math.round(cy - targetCenterY);
         shell.style.setProperty("--bh-origin-x", `${dx}px`);
         shell.style.setProperty("--bh-origin-y", `${dy}px`);
     }
@@ -2215,6 +2216,9 @@
         setTimeout(() => {
             if (bhIsOpen) notifyDesktopBlackHolePortalState(true);
         }, 320);
+        setTimeout(() => {
+            if (bhIsOpen) notifyDesktopBlackHolePortalState(true);
+        }, 430);
 
         try {
             history.pushState({ modal: "blackhole-portal" }, "");
@@ -3764,6 +3768,181 @@
         return exists ? s : "";
     }
 
+    function extractOfficialSenderAndRecipientsFromText(rawText) {
+        const text = String(rawText || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+        const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+
+        const collapseSpacedHangul = (s) => {
+            let cur = String(s || "");
+            let prev = "";
+            while (cur !== prev) {
+                prev = cur;
+                cur = cur.replace(/([가-힣])[ \t]+(?=[가-힣])/g, "$1");
+            }
+            return cur.trim();
+        };
+
+        // 1. 수신자 (받는 측 - 제출처로 오인하면 안 되는 대상)
+        let recipientsRaw = "";
+        const recMatch = text.match(/^수신자\s+(?!참조(?:\s|\(|$))([^\n]+)/m) ||
+                         text.match(/수신자\s+(?!참조(?:\s|\(|$))([^\n]+)/);
+        if (recMatch && recMatch[1]) {
+            const cleanedRec = recMatch[1]
+                .replace(/\s+(?:주무관|협조자|시행|접수|우\s*\d{5}|경상남도\s+밀양시|전화번호|팩스번호).*$/, "")
+                .trim();
+            if (cleanedRec && !/^참조(?:\s|\(|$)/i.test(cleanedRec) && !/^\(경유\)/.test(cleanedRec)) {
+                recipientsRaw = cleanedRec;
+            }
+        }
+        if (!recipientsRaw) {
+            for (let i = 0; i < lines.length; i++) {
+                if (/^수신$/.test(lines[i]) && i + 1 < lines.length) {
+                    const nxt = lines[i + 1].trim();
+                    if (nxt && !/^수신자\s*참조$/i.test(nxt) && !/^\(경유\)/.test(nxt)) {
+                        recipientsRaw = nxt;
+                        break;
+                    }
+                }
+                const mInline = lines[i].match(/^수신\s+(?!수신자\s*참조|\(경유\))([^\n]+)/);
+                if (mInline && mInline[1]) {
+                    recipientsRaw = mInline[1].trim();
+                    break;
+                }
+            }
+        }
+
+        // 2. 시행 부서명 (예: "시행 정보통신과-15811", "교통과-5755 (2026.12.02. 시행)")
+        let enforcingDept = "";
+        const enfMatch = text.match(/시행\s+([가-힣A-Za-z0-9·()]{2,24})\s*-\s*\d+/);
+        if (enfMatch && enfMatch[1] && !/^(?:번호|일자|문서|공문)$/.test(enfMatch[1])) {
+            enforcingDept = enfMatch[1].trim();
+        }
+        if (!enforcingDept) {
+            const cardMatch = text.match(/([가-힣A-Za-z0-9·()]{2,24})\s*-\s*\d{1,6}\s*\(\s*20\d{2}\.\s*\d{1,2}\.\s*\d{1,2}\.\s*시행\s*\)/);
+            if (cardMatch && cardMatch[1]) {
+                enforcingDept = cardMatch[1].trim();
+            }
+        }
+
+        // 3. 발신 기관명 및 내부/외부 기관 판별
+        let senderOrg = "";
+        const cardSenderMatch = text.match(/발신기관명\s*[\n:]+\s*([^\n]+)/);
+        if (cardSenderMatch && cardSenderMatch[1]) {
+            senderOrg = cardSenderMatch[1].replace(/\s+발신명의.*$/, "").trim();
+        }
+        if (!senderOrg) {
+            const cardSignerMatch = text.match(/발신명의\s*[\n:]+\s*([^\n]+)/);
+            if (cardSignerMatch && cardSignerMatch[1]) {
+                const signer = cardSignerMatch[1].trim();
+                const sm = signer.match(/^([가-힣]{2,12}(?:시|군|구|도|경찰서|소방서|교육청|세무서))(?:장|청장|시장|군수|구청장|도지사|서장|교육감)?$/);
+                if (sm && sm[1]) senderOrg = sm[1];
+            }
+        }
+
+        if (!senderOrg) {
+            const nonOrgNounsRe = /^(?:백슬래시|슬래시|일시|임시|명시|예시|표시|제시|수시|상시|즉시|당시|동시|개시|완료시|종료시|시행일시|발신일시|작성일시|접수일시)$/;
+            for (const ln of lines) {
+                if (/(?:너비에\s*맞추기|백슬래시|대괄호|문서관리카드|사용\s*권한\s*보기|읽기\s*모드|밀양대로|중앙대로|의창구|전화번호|팩스번호|http|@)/i.test(ln)) continue;
+                const beforeRecv = ln.includes("수신") ? ln.split(/수신/)[0] : ln;
+                const collapsed = collapseSpacedHangul(beforeRecv);
+                if (!collapsed) continue;
+
+                if (/경상남도지사/.test(collapsed)) {
+                    senderOrg = "경상남도";
+                    break;
+                }
+                const sealOrHead = collapsed.match(/(?:^|[\s!])(경상남도|밀양시|[가-힣]{2,8}(?:특별시|광역시|특별자치시|경찰서|소방서|교육청|교육지원청|세무서)|(?:강북|강남|송파|서초|마포|영등포|종로|중|용산|성동|광진|동대문|중랑|성북|도봉|노원|은평|서대문|양천|강서|구로|금천|동작|관악|강동)구|[가-힣]{2,6}시|[가-힣]{2,6}군)(?:장|청장|시장|군수|구청장|도지사|서장|교육감)?$/);
+                if (sealOrHead && sealOrHead[1]) {
+                    const candOrg = sealOrHead[1];
+                    if (/시$|군$|구$|도$|서$|청$/.test(candOrg) && candOrg.length >= 3 && !nonOrgNounsRe.test(candOrg)) {
+                        senderOrg = candOrg;
+                        break;
+                    }
+                }
+            }
+        }
+
+        const hasMiryangInternalCue =
+            /miryang\.go\.kr|밀양을\s*빛나게|당당한\s*밀양|밀양시장|밀양시청/i.test(text);
+        if (!senderOrg) {
+            if (/gyeongnam\.go\.kr|경상남도청/i.test(text) && !hasMiryangInternalCue) {
+                senderOrg = "경상남도";
+            } else if (hasMiryangInternalCue) {
+                senderOrg = "밀양시";
+            }
+        }
+
+        const isInternalMiryang =
+            !senderOrg ||
+            /^밀양시$/i.test(senderOrg) ||
+            (hasMiryangInternalCue && !/(?:경상남도|경찰서|소방서|교육청|행안부|행정안전부|국무조정실|개발원|구$)/.test(senderOrg));
+
+        if (isInternalMiryang && hasMiryangInternalCue) {
+            senderOrg = "밀양시";
+        }
+        const isExternalOrg = Boolean(senderOrg && !isInternalMiryang);
+
+        let defaultSubmitTarget = "";
+        if (isExternalOrg && senderOrg && enforcingDept) {
+            defaultSubmitTarget = enforcingDept.startsWith(senderOrg)
+                ? enforcingDept
+                : `${senderOrg} ${enforcingDept}`;
+        } else if (isExternalOrg && senderOrg) {
+            defaultSubmitTarget = senderOrg;
+        } else {
+            defaultSubmitTarget = enforcingDept;
+        }
+
+        return {
+            senderOrg,
+            isExternalOrg,
+            enforcingDept,
+            recipientsRaw,
+            defaultSubmitTarget
+        };
+    }
+
+    function isOfficialReplyRequired(rawText, coreText) {
+        const merged = `${coreText || ""}\n${rawText || ""}`.replace(/^수신자\s+(?!참조)[^\n]+/gm, "");
+        return /(?:제출하여|제출해\s*주|제출\s*바랍니다|제출\s*요청|회신하여|회신해\s*주|회신\s*바랍니다|회신요청|회보하여|송부하여|송부해\s*주|보고하여|보고해\s*주|공문\s*회신|메신저로\s*제출|서식을\s*제출|자료제공\s*요청|까지\s*(?:제출|회신|송부|보고))/.test(merged);
+    }
+
+    function sanitizeOfficialSubmitTarget(candidate, rawText, coreText, meta) {
+        const clean = cleanHallucinatedPlaceholder(candidate);
+        if (!clean) return "";
+
+        const m = meta || {};
+        const norm = (v) => String(v || "").replace(/[\s,·/()]+/g, "").toLowerCase();
+        const candNorm = norm(clean);
+        const recNorm = norm(m.recipientsRaw);
+        const defNorm = norm(m.defaultSubmitTarget);
+
+        const parts = clean.split(/[,·/|]+/).map((p) => p.trim()).filter(Boolean);
+        const chiefCount = parts.filter((p) => /(?:과장|담당관|소장|시장|군수|구청장|읍장|면장|동장)$/.test(p)).length;
+
+        const looksLikeRecipient =
+            /(?:전\s*담당관|전담당관|전\s*읍면동|전읍면동|전\s*시장|전시장|전\s*부서|전부서|전\s*실과|수신자\s*참조)/.test(clean) ||
+            (parts.length >= 3 && chiefCount >= 2) ||
+            (recNorm.length >= 6 && candNorm !== defNorm && (recNorm.includes(candNorm) || candNorm.includes(recNorm)));
+
+        if (looksLikeRecipient) {
+            if (isOfficialReplyRequired(rawText, coreText) && m.defaultSubmitTarget) {
+                return m.defaultSubmitTarget;
+            }
+            return "";
+        }
+
+        if (m.isExternalOrg && m.senderOrg && m.enforcingDept) {
+            const dept = m.enforcingDept;
+            if (!clean.includes(m.senderOrg) &&
+                (clean === dept || clean.startsWith(`${dept} `) || clean.startsWith(`${dept}(`))) {
+                return `${m.senderOrg} ${clean}`;
+            }
+        }
+
+        return clean;
+    }
+
     function cleanHallucinatedPlaceholder(val) {
         const s = String(val || "").trim();
         if (!s) return "";
@@ -4402,10 +4581,18 @@
                     isForwardedMemo
                         ? `[전달 쪽지 처리 규칙] 이 쪽지는 전달된 쪽지입니다. '원본 내용' 구분선 아래의 원본 본문에서 핵심 일정·기한·제출처·요청사항을 우선 기준으로 추출하고, 상단 전달자의 추가 지시도 함께 반영하세요.`
                         : "",
+                    `[제출처(submitTarget) 판별 원칙] 회신·제출 없이 담당자가 기한 내 자체 수행·완료하면 되는 업무(단순 작업, 자체 처리, 안내 등)는 submitTarget을 반드시 빈 문자열("")로 생략하세요. 회신·제출이 필요한 경우에만 본문에 명시된 제출처·제출방법이나 발신 부서명을 기재하세요.`,
                     `[기준 연도 안내] 이 쪽지의 발신·수신 기준 연도는 ${referenceYear}년입니다. 본문에 '11.23.(월)'처럼 연도가 생략된 날짜가 있으면 반드시 '${referenceYear}-MM-DD' 형식으로 표기하세요.`
                 ].filter(Boolean).join("\n")
                 : modeKey === "official"
-                    ? `[기준 연도 안내] 이 공문의 시행·기준 연도는 ${referenceYear}년입니다. 날짜가 확인되는 경우 가급적 'YYYY-MM-DD' 형식으로 정확히 표기하고, 불확실하면 빈 문자열("")로 두세요.`
+                    ? [
+                        `[제출처(submitTarget) 판별 절대 원칙]`,
+                        `1. 회신·제출·송부 없이 담당자가 기한 내에 자체적으로 수행·점검·등록·정비·처리하면 완료되는 공문(단순 안내, 자체 정비, 계정 등록 요청 처리 등)은 submitTarget 및 events[].submit_to를 반드시 빈 문자열("")로 생략하세요.`,
+                        `2. 공문의 '수신' 또는 '수신자' 뒤에 나열된 부서·기관 목록은 공문을 받는 측(수신처)이므로 절대로 submitTarget 또는 keyPoints의 제출처로 넣지 마세요.`,
+                        `3. 회신·제출이 필요한 경우: (1순위) 공문 본문 안에 명시된 제출처 및 제출방법을 우선 기재하고, (2순위) 본문에 별도 제출처가 없으면 '시행 {부서명}-{번호}'에 나오는 발송 부서명을 제출처로 간주하세요.`,
+                        `4. 외부 기관(예: 경상남도, 타 시·군·구, 경찰서, 중앙부처 등)이 발송한 공문이고 본문에 별도 제출처가 없으면 반드시 '{외부기관명} {발송부서명}'으로 기관명과 부서명을 병기하세요 (예: '경상남도 정보통신담당관', '밀양경찰서 교통과').`,
+                        `[기준 연도 안내] 이 공문의 시행·기준 연도는 ${referenceYear}년입니다. 날짜가 확인되는 경우 가급적 'YYYY-MM-DD' 형식으로 정확히 표기하고, 불확실하면 빈 문자열("")로 두세요.`
+                    ].join("\n")
                     : "";
 
             const officialGovSchema = modeKey === "official"
@@ -4495,6 +4682,24 @@
             }
             if (effectiveCustomPrompt) {
                 userPromptSections.push(`[사용자 추가 프롬프트 (할루시네이션 0% 원칙 범위 내에서 최우선 반영)]\n${effectiveCustomPrompt}`);
+            }
+            const officialMeta = modeKey === "official"
+                ? extractOfficialSenderAndRecipientsFromText(rawFileText)
+                : null;
+            if (modeKey === "official" && officialMeta) {
+                const metaHints = [];
+                if (officialMeta.senderOrg) {
+                    metaHints.push(`- 발송 기관: ${officialMeta.senderOrg}${officialMeta.isExternalOrg ? " (외부 기관 — 별도 제출처 미명시 회신 시 기관명+부서명 병기)" : " (내부 기관)"}`);
+                }
+                if (officialMeta.enforcingDept) {
+                    metaHints.push(`- 시행(발송) 부서: ${officialMeta.enforcingDept}`);
+                }
+                if (officialMeta.recipientsRaw) {
+                    metaHints.push(`- 수신처(받는 측, 제출처 절대 아님): ${officialMeta.recipientsRaw}`);
+                }
+                if (metaHints.length > 0) {
+                    userPromptSections.push(`[공문 메타 참고]\n${metaHints.join("\n")}`);
+                }
             }
             if (effectiveFileText && hasImages) {
                 userPromptSections.push(`파일명: ${rawFileName}\n\n[문서 원문(일부 추출)]\n${effectiveFileText}`);
@@ -4611,9 +4816,19 @@
         if (verifiedDueDate && modeKey === "memo") {
             verifiedDueDate = normalizeVerifiedDateWithYear(verifiedDueDate, referenceYear);
         }
-        const verifiedSubmitTarget = candidateSubmitRaw
+        let verifiedSubmitTarget = candidateSubmitRaw
             ? cleanHallucinatedPlaceholder(candidateSubmitRaw)
             : "";
+        if (modeKey === "official") {
+            const officialMetaForCheck = extractOfficialSenderAndRecipientsFromText(rawFileText);
+            const coreCheckText = `${(aiData && aiData.summaryLead) || ""}\n${(aiData && aiData.coreContent) || ""}`;
+            verifiedSubmitTarget = sanitizeOfficialSubmitTarget(
+                verifiedSubmitTarget,
+                rawFileText,
+                coreCheckText,
+                officialMetaForCheck
+            );
+        }
         const compactDue = extractCompactYmdFromVerifiedDate(verifiedDueDate);
 
         // 3. 날짜 접두어 & 초안 제목
@@ -4659,6 +4874,7 @@
         let folderPath = "";
         let docFilePath = "";
         let targetNoteFolderId = null;
+        let officialCopiedAttachments = [];
 
         if (foldChecked) {
             if (preExtracted && preExtracted.officialPayload && isDesktopWebViewEnv()) {
@@ -4671,13 +4887,18 @@
                         documentUrl: off.documentUrl || "",
                         disclosureStatus: off.disclosureStatus || "",
                         bodyText: off.bodyText || rawFileText || "",
-                        screenshotBase64: off.screenshotBase64 || ""
+                        screenshotBase64: off.screenshotBase64 || "",
+                        stagingExtractDir: off.stagingExtractDir || "",
+                        downloadedPdfName: off.downloadedPdfName || ""
                     },
                     25000
                 );
                 if (diskRes && diskRes.ok && diskRes.folderPath) {
                     folderPath = diskRes.folderPath;
                     docFilePath = diskRes.primaryFilePath || `${diskRes.folderPath}\\공문_본문.txt`;
+                    if (Array.isArray(diskRes.copiedAttachments)) {
+                        officialCopiedAttachments = diskRes.copiedAttachments.filter(Boolean);
+                    }
                 }
             } else if (preExtracted && preExtracted.tucPayload && isDesktopWebViewEnv()) {
                 const tuc = preExtracted.tucPayload;
@@ -4765,13 +4986,24 @@
 
         const summaryLead = cleanHallucinatedPlaceholder(aiData.summaryLead);
         const coreContent = cleanHallucinatedPlaceholder(aiData.coreContent);
-        const keyPoints = Array.isArray(aiData.keyPoints)
+        const rawKeyPoints = Array.isArray(aiData.keyPoints)
             ? aiData.keyPoints.map((p) => cleanHallucinatedPlaceholder(p)).filter(Boolean)
             : [];
+        const officialMetaForKp = modeKey === "official" ? extractOfficialSenderAndRecipientsFromText(rawFileText) : null;
+        const keyPoints = rawKeyPoints.map((pt) => {
+            if (modeKey !== "official") return pt;
+            const submMatch = pt.match(/^제출처\s*[:：]\s*(.+)$/);
+            if (!submMatch) return pt;
+            const fixedTarget = sanitizeOfficialSubmitTarget(submMatch[1], rawFileText, `${summaryLead}\n${coreContent}`, officialMetaForKp);
+            return fixedTarget ? `제출처: ${fixedTarget}` : "";
+        }).filter(Boolean);
         if (modeKey === "official" && Array.isArray(aiData.events) && aiData.events.length > 1) {
             aiData.events.forEach((ev, idx) => {
                 if (!ev) return;
-                const line = [ev.task, ev.deadline ? `마감: ${ev.deadline}` : "", ev.submit_to ? `제출처: ${ev.submit_to}` : "", ev.details]
+                const evSubmit = ev.submit_to
+                    ? sanitizeOfficialSubmitTarget(ev.submit_to, rawFileText, `${ev.task || ""}\n${ev.details || ""}`, officialMetaForKp)
+                    : "";
+                const line = [ev.task, ev.deadline ? `마감: ${ev.deadline}` : "", evSubmit ? `제출처: ${evSubmit}` : "", ev.details]
                     .filter(Boolean)
                     .join(" | ");
                 if (line && !keyPoints.includes(line)) {
@@ -4788,7 +5020,7 @@
             summaryLead,
             coreContent,
             keyPoints,
-            copiedAttachments: [],
+            copiedAttachments: officialCopiedAttachments,
             docFilePath,
             folderPath,
             modeKey,
@@ -5302,7 +5534,28 @@
         }
 
         const bodyTextClean = String(payload.bodyText || "").trim();
-        if (!bodyTextClean) {
+        let effectiveBodyText = bodyTextClean;
+        const looksLikeDocCardOrShort =
+            !bodyTextClean ||
+            bodyTextClean.length < 320 ||
+            (bodyTextClean.includes("문서정보") && bodyTextClean.includes("시행정보") && !/(?:^|\n)\s*1\.\s+/.test(bodyTextClean));
+
+        if (looksLikeDocCardOrShort && payload.downloadedPdfBase64 && typeof extractPdfTextMetaFromBytes === "function") {
+            try {
+                const pdfBytes = base64ToUint8Array(payload.downloadedPdfBase64);
+                const pdfMeta = await extractPdfTextMetaFromBytes(pdfBytes, 30);
+                if (pdfMeta && pdfMeta.text && pdfMeta.text.trim()) {
+                    const pdfText = pdfMeta.text.trim();
+                    effectiveBodyText = bodyTextClean
+                        ? `${bodyTextClean}\n\n[공문 본문 PDF]\n${pdfText}`
+                        : pdfText;
+                }
+            } catch (err) {
+                console.warn("[온나라 PDF 본문 보조 추출 실패]", err);
+            }
+        }
+
+        if (!effectiveBodyText) {
             stopBlackHoleCheerRotation();
             bhSwallowing = false;
             setBlackHoleSendingUi(false);
@@ -5321,11 +5574,13 @@
         const conciseChecked = !!document.getElementById("zen-bh-concise-toggle")?.checked;
         const oneShotUserPrompt = getPendingBhOneShotPrompt();
         const refYear = Number(payload.referenceYear) > 2000 ? Number(payload.referenceYear) : new Date().getFullYear();
+        const zipDerivedTitle = String(payload.zipDerivedTitle || "").trim();
         const extractedTitle = String(payload.extractedTitle || "").trim();
         const cleanWinTitle = String(payload.windowTitle || "온나라 공문")
             .replace(/\s*-\s*Microsoft\s*Edge.*$/i, "")
             .replace(/\s*-\s*문서관리카드.*$/i, "")
             .trim() || "공문";
+        const resolvedOfficialTitle = zipDerivedTitle || extractedTitle || cleanWinTitle;
 
         let summaryResult = null;
         try {
@@ -5335,12 +5590,12 @@
                 conciseChecked,
                 userPromptText: oneShotUserPrompt,
                 preExtracted: {
-                    rawFileText: bodyTextClean.slice(0, 160000),
+                    rawFileText: effectiveBodyText.slice(0, 160000),
                     extractedImages: [],
-                    rawFileName: extractedTitle || cleanWinTitle,
-                    baseName: extractedTitle || cleanWinTitle,
+                    rawFileName: resolvedOfficialTitle,
+                    baseName: resolvedOfficialTitle,
                     referenceYear: refYear,
-                    officialPayload: payload
+                    officialPayload: Object.assign({}, payload, { bodyText: effectiveBodyText })
                 }
             });
             const waitPromise = new Promise((resolve) => setTimeout(resolve, remainWait));
@@ -5349,6 +5604,10 @@
             stopBlackHoleCheerRotation();
             bhSwallowing = false;
             setBlackHoleSendingUi(false);
+        }
+
+        if (payload.downloadWarning && typeof showToast === "function") {
+            showToast(payload.downloadWarning);
         }
 
         if (summaryResult && !summaryResult.cancelled && !summaryResult.aiErrorNotice) {
@@ -6948,6 +7207,11 @@
     window.handleBlackHoleDroppedFiles = handleBlackHoleDroppedFiles;
     window.triggerBlackHoleFilePick = triggerBlackHoleFilePick;
     window.submitBlackHolePromptOnly = submitBlackHolePromptOnly;
+    window.__zenOfficialMetaHelpers = {
+        extractOfficialSenderAndRecipientsFromText,
+        isOfficialReplyRequired,
+        sanitizeOfficialSubmitTarget
+    };
 
     window.addEventListener("DOMContentLoaded", () => {
         bindBlackHoleEvents();
