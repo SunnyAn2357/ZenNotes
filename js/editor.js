@@ -6692,11 +6692,16 @@ window.addEventListener('keydown', function (e) {
                         return;
                     }
                     try {
+                        if ((typeof currentMemoId === 'undefined' || currentMemoId === null) && typeof saveCurrentMemo === 'function') {
+                            try { await saveCurrentMemo(); } catch {}
+                        }
                         const base64 = await imageElementToPngBase64(targetImg);
                         const editId = `edit_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
                         targetImg.dataset.mypdfEditId = editId;
+                        const allImgs = Array.from(quill.root.querySelectorAll('img'));
                         pendingMyPdfEdits.set(editId, {
                             memoId: typeof currentMemoId !== 'undefined' ? currentMemoId : null,
+                            imgIndex: allImgs.indexOf(targetImg),
                             prevWidth: targetImg.style.width || targetImg.getAttribute('width') || ''
                         });
                         window.chrome.webview.postMessage(JSON.stringify({
@@ -6792,6 +6797,7 @@ window.addEventListener('keydown', function (e) {
 
     function replaceImageElementInQuill(targetImg, newSrc, keepWidth) {
         if (!targetImg || !window.quill) return false;
+        const prevEditId = (targetImg.dataset && targetImg.dataset.mypdfEditId) ? targetImg.dataset.mypdfEditId : '';
         const blot = Quill.find(targetImg);
         if (blot) {
             const idx = quill.getIndex(blot);
@@ -6802,40 +6808,72 @@ window.addEventListener('keydown', function (e) {
             }
             const [newLeaf] = quill.getLeaf(idx);
             if (newLeaf && newLeaf.domNode && newLeaf.domNode.tagName === 'IMG') {
+                if (prevEditId) newLeaf.domNode.dataset.mypdfEditId = prevEditId;
                 if (keepWidth) newLeaf.domNode.style.width = keepWidth;
                 if (typeof showZenImageResizer === 'function') {
                     setTimeout(() => showZenImageResizer(newLeaf.domNode), 30);
                 }
             }
             if (typeof saveCurrentMemo === 'function') saveCurrentMemo();
-            return true;
+            return newLeaf && newLeaf.domNode ? newLeaf.domNode : true;
         }
         targetImg.src = newSrc;
+        if (prevEditId && targetImg.dataset) targetImg.dataset.mypdfEditId = prevEditId;
         if (typeof saveCurrentMemo === 'function') saveCurrentMemo();
-        return true;
+        return targetImg;
     }
 
     window.handleImageEditedFromMyPdf = function (data) {
         if (!data || !data.dataBase64) return;
+        const editId = data.editId || '';
+        if (window.ZenHwpxEditor && typeof window.ZenHwpxEditor.hasPendingMyPdfEdit === 'function' && window.ZenHwpxEditor.hasPendingMyPdfEdit(editId)) {
+            window.ZenHwpxEditor.applyMyPdfEditedImage(data);
+            return;
+        }
+
         const mime = data.mimeType || 'image/png';
         const newSrc = `data:${mime};base64,${data.dataBase64}`;
-        const editId = data.editId || '';
         const meta = pendingMyPdfEdits.get(editId);
+        const curMemoId = typeof currentMemoId !== 'undefined' ? currentMemoId : null;
+        const curDocType = typeof currentMemoDocType !== 'undefined' ? currentMemoDocType : 'quill';
+
+        if (curDocType === 'hwpx' || (meta && meta.memoId != null && meta.memoId !== curMemoId)) {
+            if (typeof showToast === 'function') {
+                showToast('원본 노트가 열려 있지 않아 편집 이미지를 반영할 수 없습니다. 원본 노트를 연 뒤 다시 [MY 노트에 반영]을 눌러 주세요.');
+            }
+            return;
+        }
 
         let targetImg = editId ? quill.root.querySelector(`img[data-mypdf-edit-id="${editId}"]`) : null;
-        if (!targetImg && typeof activeResizerImg !== 'undefined' && activeResizerImg && quill.root.contains(activeResizerImg)) {
+        if (!targetImg && meta && meta.memoId != null && meta.memoId === curMemoId && typeof meta.imgIndex === 'number' && meta.imgIndex >= 0) {
+            const imgs = quill.root.querySelectorAll('img');
+            if (meta.imgIndex < imgs.length) {
+                targetImg = imgs[meta.imgIndex];
+                if (targetImg && editId) targetImg.dataset.mypdfEditId = editId;
+            }
+        }
+        if (!targetImg && (!meta || (meta.memoId != null && meta.memoId === curMemoId)) && typeof activeResizerImg !== 'undefined' && activeResizerImg && quill.root.contains(activeResizerImg)) {
             targetImg = activeResizerImg;
+            if (targetImg && editId) targetImg.dataset.mypdfEditId = editId;
         }
 
         if (targetImg) {
-            const prevWidth = (meta && meta.prevWidth) || targetImg.style.width || targetImg.getAttribute('width') || '';
-            replaceImageElementInQuill(targetImg, newSrc, prevWidth);
+            const prevWidth = targetImg.style.width || targetImg.getAttribute('width') || (meta && meta.prevWidth) || '';
+            const replaced = replaceImageElementInQuill(targetImg, newSrc, prevWidth);
+            if (meta) {
+                meta.prevWidth = prevWidth;
+                if (replaced && replaced.tagName === 'IMG') {
+                    const allImgs = Array.from(quill.root.querySelectorAll('img'));
+                    const idx = allImgs.indexOf(replaced);
+                    if (idx >= 0) meta.imgIndex = idx;
+                }
+            }
             if (typeof showToast === 'function') {
                 showToast('MY PDF 편집 이미지가 노트에 반영되었습니다.');
             }
         } else {
             if (typeof showToast === 'function') {
-                showToast('편집된 이미지가 다운로드 폴더에 저장되었습니다. (원본 노트가 닫혀 있음)');
+                showToast('원본 이미지를 찾지 못해 편집 이미지를 반영하지 못했습니다. 원본 노트가 열려 있는지 확인해 주세요.');
             }
         }
     };

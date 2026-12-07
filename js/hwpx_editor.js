@@ -1,11 +1,11 @@
 // ============================================================================
-// [V1.14.1] ZenHwpxEditor — rhwp-studio(WASM) 기반 한글 문서 편집기 & MD↔한글 양방향 변환 엔진
+// [V1.14.2] ZenHwpxEditor — rhwp-studio(WASM) 기반 한글 문서 편집기 & MD↔한글 양방향 변환 엔진
 // ============================================================================
 (function () {
   "use strict";
 
   const HWPX_DATA_PREFIX = "data:application/vnd.hancom.hwpx;base64,";
-  const RHWP_FRAME_SRC = "./lib/rhwp/index.html?v=1.14.1";
+  const RHWP_FRAME_SRC = "./lib/rhwp/index.html?v=1.14.2";
 
   let _frameEl = null;
   let _enginePromise = null;
@@ -19,6 +19,7 @@
   let _lastSaveToastAt = 0;
   let _mobileCurrentBytes = null;
   let _mobileCurrentTitle = "";
+  const _pendingHwpxMyPdfEdits = new Map();
 
   function isHwpxMemoRecord(m) {
     if (!m || m.type === "folder") return false;
@@ -237,6 +238,335 @@
     } catch {}
   }
 
+  function extractPictureDataFromRef(deps, ref) {
+    if (!deps || !deps.wasm || !ref) return null;
+    const wasm = deps.wasm;
+    if (typeof wasm.getControlImageData !== "function") return null;
+    const cellPath =
+      Array.isArray(ref.cellPath) && ref.cellPath.length > 0 ? JSON.stringify(ref.cellPath) : "";
+    try {
+      const raw = wasm.getControlImageData(ref.sec, ref.ppi, ref.ci, cellPath);
+      if (!raw || !raw.length) return null;
+      const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+      let mime = "image/png";
+      try {
+        if (typeof wasm.getControlImageMime === "function") {
+          mime = wasm.getControlImageMime(ref.sec, ref.ppi, ref.ci, cellPath) || "image/png";
+        }
+      } catch {}
+      const b64 = uint8ArrayToBase64(bytes);
+      return {
+        bytes,
+        mime,
+        cellPath,
+        dataUrl: `data:${mime};base64,${b64}`,
+      };
+    } catch (err) {
+      console.warn("[ZenHwpxEditor] extractPictureDataFromRef failed:", err);
+      return null;
+    }
+  }
+
+  function convertDataUrlToPngBase64(dataUrl) {
+    return new Promise((resolve, reject) => {
+      if (!dataUrl || typeof dataUrl !== "string") {
+        reject(new Error("이미지 데이터가 없습니다."));
+        return;
+      }
+      if (dataUrl.startsWith("data:image/png;base64,")) {
+        resolve(dataUrl.slice("data:image/png;base64,".length));
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const canvas = document.createElement("canvas");
+          canvas.width = img.naturalWidth || img.width || 1;
+          canvas.height = img.naturalHeight || img.height || 1;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0);
+          const pngUrl = canvas.toDataURL("image/png");
+          resolve(pngUrl.split(",")[1] || "");
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.onerror = () => reject(new Error("PNG 변환에 실패했습니다."));
+      img.src = dataUrl;
+    });
+  }
+
+  function zoomSelectedHwpxPicture() {
+    const deps = getFrameDeps();
+    const ih = deps && typeof deps.getInputHandler === "function" ? deps.getInputHandler() : null;
+    const ref = ih && ih.cursor && typeof ih.cursor.getSelectedPictureRef === "function" ? ih.cursor.getSelectedPictureRef() : null;
+    if (!ref) return false;
+    const info = extractPictureDataFromRef(deps, ref);
+    if (!info || !info.dataUrl) {
+      if (typeof showToast === "function") showToast("선택된 그림 데이터를 불러오지 못했습니다.");
+      return false;
+    }
+    if (typeof window.openZenImageLightbox === "function") {
+      window.openZenImageLightbox(info.dataUrl);
+      return true;
+    }
+    return false;
+  }
+
+  async function editSelectedHwpxPictureInMyPdf() {
+    if (!window.chrome || !window.chrome.webview) {
+      if (typeof showToast === "function") showToast("데스크톱 MY 노트 앱에서만 지원됩니다.");
+      return false;
+    }
+    const deps = getFrameDeps();
+    const ih = deps && typeof deps.getInputHandler === "function" ? deps.getInputHandler() : null;
+    const ref = ih && ih.cursor && typeof ih.cursor.getSelectedPictureRef === "function" ? ih.cursor.getSelectedPictureRef() : null;
+    if (!ref || ref.type !== "image") {
+      if (typeof showToast === "function") showToast("편집할 그림 개체를 먼저 선택해 주세요.");
+      return false;
+    }
+    const info = extractPictureDataFromRef(deps, ref);
+    if (!info || !info.dataUrl) {
+      if (typeof showToast === "function") showToast("선택된 그림 데이터를 추출하지 못했습니다.");
+      return false;
+    }
+    try {
+      const pngBase64 = await convertDataUrlToPngBase64(info.dataUrl);
+      const editId = `hwpx_edit_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      _pendingHwpxMyPdfEdits.set(editId, {
+        memoId: typeof currentMemoId !== "undefined" ? currentMemoId : null,
+        sec: ref.sec,
+        ppi: ref.ppi,
+        ci: ref.ci,
+        cellPath: info.cellPath || "",
+      });
+      window.chrome.webview.postMessage(
+        JSON.stringify({
+          type: "editImageInMyPdf",
+          editId,
+          dataBase64: pngBase64,
+        })
+      );
+      if (typeof showToast === "function") showToast("MY PDF에서 그림을 여는 중...");
+      return true;
+    } catch (err) {
+      console.error("[ZenHwpxEditor] editSelectedHwpxPictureInMyPdf failed:", err);
+      if (typeof showToast === "function") showToast("그림을 MY PDF로 전달하지 못했습니다.");
+      return false;
+    }
+  }
+
+  function hasPendingMyPdfEdit(editId) {
+    return Boolean(editId && _pendingHwpxMyPdfEdits.has(editId));
+  }
+
+  async function applyMyPdfEditedImage(data) {
+    if (!data || !data.dataBase64 || !data.editId) return false;
+    const meta = _pendingHwpxMyPdfEdits.get(data.editId);
+    if (!meta) return false;
+
+    const curDocType = typeof currentMemoDocType !== "undefined" ? currentMemoDocType : "quill";
+    const curMemoId = typeof currentMemoId !== "undefined" ? currentMemoId : null;
+    if (!_active || curDocType !== "hwpx" || (meta.memoId != null && meta.memoId !== curMemoId)) {
+      if (typeof showToast === "function") {
+        showToast("원본 한글 문서가 열려 있지 않아 편집 이미지를 반영할 수 없습니다. 원본 문서를 연 뒤 다시 [MY 노트에 반영]을 눌러 주세요.");
+      }
+      return false;
+    }
+
+    const deps = getFrameDeps();
+    const ih = deps && typeof deps.getInputHandler === "function" ? deps.getInputHandler() : null;
+    if (!deps || !deps.wasm || !deps.wasm.doc) return false;
+
+    try {
+      const mime = data.mimeType || "image/png";
+      const dataUrl = `data:${mime};base64,${data.dataBase64}`;
+      const pngBase64 = await convertDataUrlToPngBase64(dataUrl);
+      const pngBytes = base64ToUint8Array(pngBase64);
+      const img = await new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = () => reject(new Error("반영할 이미지 크기를 확인하지 못했습니다."));
+        im.src = `data:image/png;base64,${pngBase64}`;
+      });
+
+      const cellPathStr = meta.cellPath || "";
+      if (ih && typeof ih.executeOperation === "function") {
+        ih.executeOperation({
+          kind: "snapshot",
+          operationType: "assignPictureImage",
+          operation: (n) => {
+            n.assignPictureImage(
+              meta.sec,
+              meta.ppi,
+              cellPathStr,
+              meta.ci,
+              pngBytes,
+              img.naturalWidth || img.width || 100,
+              img.naturalHeight || img.height || 100,
+              "png"
+            );
+            return ih.cursor ? ih.cursor.getPosition() : undefined;
+          },
+        });
+      } else if (typeof deps.wasm.assignPictureImage === "function") {
+        deps.wasm.assignPictureImage(
+          meta.sec,
+          meta.ppi,
+          cellPathStr,
+          meta.ci,
+          pngBytes,
+          img.naturalWidth || img.width || 100,
+          img.naturalHeight || img.height || 100,
+          "png"
+        );
+      } else {
+        throw new Error("한글 그림 교체 API를 사용할 수 없습니다.");
+      }
+
+      try {
+        const eb = deps.eventBus || (ih && ih.eventBus);
+        if (eb && typeof eb.emit === "function") {
+          eb.emit("document-changed");
+        }
+      } catch {}
+
+      _dirty = true;
+      if (typeof forceSaveImmediate === "function") {
+        try {
+          forceSaveImmediate();
+        } catch {}
+      } else if (typeof triggerAutoSave === "function") {
+        triggerAutoSave();
+      }
+      if (typeof showToast === "function") {
+        showToast("MY PDF 편집 이미지가 한글 문서에 반영되었습니다.");
+      }
+      return true;
+    } catch (err) {
+      console.error("[ZenHwpxEditor] applyMyPdfEditedImage failed:", err);
+      if (typeof showToast === "function") {
+        showToast(`한글 문서 그림 반영 중 오류가 발생했습니다: ${err.message || err}`);
+      }
+      return false;
+    }
+  }
+
+  function installPictureContextMenuExtension(deps) {
+    try {
+      const ih = deps && typeof deps.getInputHandler === "function" ? deps.getInputHandler() : null;
+      if (!ih || ih.__zenPicMenuPatched) return;
+      ih.__zenPicMenuPatched = true;
+
+      const reg = ih.contextMenu && ih.contextMenu.registry;
+      if (reg && typeof reg.register === "function") {
+        if (typeof reg.has !== "function" || !reg.has("zen:picture-edit-mypdf")) {
+          reg.register({
+            id: "zen:picture-edit-mypdf",
+            label: "MY PDF에서 편집",
+            canExecute: (ctx) => {
+              const isDesktopApp = Boolean(typeof window !== "undefined" && window.chrome && window.chrome.webview);
+              const ref = ih.cursor && typeof ih.cursor.getSelectedPictureRef === "function" ? ih.cursor.getSelectedPictureRef() : null;
+              return Boolean(isDesktopApp && ref && ref.type === "image" && (!ctx || !ctx.isMultiPictureSelection));
+            },
+            execute: () => {
+              editSelectedHwpxPictureInMyPdf();
+            },
+          });
+        }
+        if (typeof reg.has !== "function" || !reg.has("zen:picture-zoom")) {
+          reg.register({
+            id: "zen:picture-zoom",
+            label: "확대 보기",
+            canExecute: () => {
+              const ref = ih.cursor && typeof ih.cursor.getSelectedPictureRef === "function" ? ih.cursor.getSelectedPictureRef() : null;
+              return Boolean(ref && ref.type === "image");
+            },
+            execute: () => {
+              zoomSelectedHwpxPicture();
+            },
+          });
+        }
+      }
+
+      if (typeof ih.getPictureObjectContextMenuItems === "function") {
+        const origGetItems = ih.getPictureObjectContextMenuItems.bind(ih);
+        ih.getPictureObjectContextMenuItems = function () {
+          const items = origGetItems() || [];
+          const ref = ih.cursor && typeof ih.cursor.getSelectedPictureRef === "function" ? ih.cursor.getSelectedPictureRef() : null;
+          const isMulti = ih.cursor && typeof ih.cursor.isMultiPictureSelection === "function" ? ih.cursor.isMultiPictureSelection() : false;
+          if (!isMulti && ref && ref.type === "image") {
+            const prefix = [];
+            if (typeof window !== "undefined" && window.chrome && window.chrome.webview) {
+              prefix.push({ type: "command", commandId: "zen:picture-edit-mypdf", label: "MY PDF에서 편집" });
+            }
+            if (typeof window !== "undefined" && typeof window.openZenImageLightbox === "function") {
+              prefix.push({ type: "command", commandId: "zen:picture-zoom", label: "확대 보기" });
+            }
+            if (prefix.length > 0) {
+              prefix.push({ type: "separator" });
+              return [...prefix, ...items];
+            }
+          }
+          return items;
+        };
+      }
+
+      // 그림을 미리 좌클릭 선택하지 않고 곧장 우클릭해도 즉시 선택 후 그림 전용 메뉴를 띄운다.
+      if (ih.container && typeof ih.findPictureAtClick === "function" && !ih.__zenPicContextCaptureAttached) {
+        ih.__zenPicContextCaptureAttached = true;
+        ih.container.addEventListener(
+          "contextmenu",
+          (e) => {
+            try {
+              if (!ih.active || !ih.cursor || !ih.viewportManager || !ih.virtualScroll) return;
+              if (typeof ih.cursor.isInPictureObjectSelection === "function" && ih.cursor.isInPictureObjectSelection()) {
+                return;
+              }
+              const sc = ih.container.querySelector("#scroll-content");
+              if (!sc) return;
+              const zoom = ih.viewportManager.getZoom();
+              const rect = sc.getBoundingClientRect();
+              const x = e.clientX - rect.left;
+              const y = e.clientY - rect.top;
+              const pageIdx = ih.virtualScroll.getPageAtPoint(x, y);
+              if (typeof pageIdx !== "number" || pageIdx < 0) return;
+              const pageTop = ih.virtualScroll.getPageOffset(pageIdx);
+              const pageLeft = ih.virtualScroll.getPageLeftResolved(pageIdx, sc.clientWidth);
+              const pageX = (x - pageLeft) / zoom;
+              const pageY = (y - pageTop) / zoom;
+              const s = ih.findPictureAtClick(pageIdx, pageX, pageY);
+              if (s && s.type === "image" && typeof ih.cursor.enterPictureObjectSelectionDirect === "function") {
+                ih.cursor.clearSelection && ih.cursor.clearSelection();
+                ih.cursor.enterPictureObjectSelectionDirect(
+                  s.sec,
+                  s.ppi,
+                  s.ci,
+                  s.type,
+                  s.cellIdx,
+                  s.cellParaIdx,
+                  s.headerFooter,
+                  s.outerTableControlIdx,
+                  s.cellPath,
+                  undefined,
+                  s.missing
+                );
+                ih.active = true;
+                ih.caret && ih.caret.hide && ih.caret.hide();
+                ih.selectionRenderer && ih.selectionRenderer.clear && ih.selectionRenderer.clear();
+                ih.renderPictureObjectSelection && ih.renderPictureObjectSelection();
+                deps.eventBus && deps.eventBus.emit && deps.eventBus.emit("picture-object-selection-changed", true);
+              }
+            } catch {}
+          },
+          true
+        );
+      }
+    } catch (err) {
+      console.warn("[ZenHwpxEditor] installPictureContextMenuExtension warning:", err);
+    }
+  }
+
   function markDocChanged() {
     if (_isLoadingDoc || !_active) return;
     _dirty = true;
@@ -253,6 +583,7 @@
     if (!doc || !deps) return;
 
     _hooksAttached = true;
+    installPictureContextMenuExtension(deps);
 
     try {
       const eb = deps.eventBus || (deps.getInputHandler && deps.getInputHandler()?.eventBus);
@@ -1709,6 +2040,10 @@
     convertCurrentQuillToHwpxCopy,
     convertCurrentHwpxToQuillCopy,
     exportCurrentNoteAsHwpx,
+    editSelectedHwpxPictureInMyPdf,
+    zoomSelectedHwpxPicture,
+    hasPendingMyPdfEdit,
+    applyMyPdfEditedImage,
     syncTheme,
     focusEditor,
     isActive: () => _active,
