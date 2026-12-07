@@ -1,11 +1,11 @@
 // ============================================================================
-// [V1.13.4] ZenHwpxEditor — rhwp-studio(WASM) 기반 한글 문서 편집기 & MD↔한글 양방향 변환 엔진
+// [V1.14.1] ZenHwpxEditor — rhwp-studio(WASM) 기반 한글 문서 편집기 & MD↔한글 양방향 변환 엔진
 // ============================================================================
 (function () {
   "use strict";
 
   const HWPX_DATA_PREFIX = "data:application/vnd.hancom.hwpx;base64,";
-  const RHWP_FRAME_SRC = "./lib/rhwp/index.html?v=1.13.4";
+  const RHWP_FRAME_SRC = "./lib/rhwp/index.html?v=1.14.1";
 
   let _frameEl = null;
   let _enginePromise = null;
@@ -938,7 +938,7 @@
         const paraCount = doc.getParagraphCount(s);
         for (let p = 0; p < paraCount; p++) {
           let hasPic = false;
-          for (let ci = 0; ci < 3; ci++) {
+          for (let ci = 0; ci < 16; ci++) {
             try {
               if (doc.getPictureProperties(s, p, ci)) {
                 hasPic = true;
