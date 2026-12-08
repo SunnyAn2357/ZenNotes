@@ -118,7 +118,7 @@
                 const tx = db.transaction(["memos"], "readonly");
                 const store = tx.objectStore("memos");
                 const req = store.getAll();
-                req.onsuccess = (e) => {
+                req.onsuccess = async (e) => {
                     const all = Array.isArray(e.target.result) ? e.target.result : [];
                     const activeMemos = all.filter((m) => m && !m.isDeleted && !m.isPermanentlyDeleted);
                     const itemById = new Map();
@@ -146,12 +146,20 @@
                             return ka.localeCompare(kb);
                         });
 
+                    let tplList = [];
+                    if (typeof window.ZenTemplates !== "undefined" && typeof window.ZenTemplates.getAllTemplates === "function") {
+                        try {
+                            tplList = await window.ZenTemplates.getAllTemplates();
+                        } catch { }
+                    }
+
                     resolve({
                         type: "ZenBackup",
                         schemaVersion: 2,
                         backupSource: "auto",
                         latestUpdatedAt: latestUpdatedAt,
-                        data: enriched
+                        data: enriched,
+                        templates: tplList
                     });
                 };
                 req.onerror = () => resolve(null);

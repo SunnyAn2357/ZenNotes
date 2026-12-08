@@ -2556,6 +2556,9 @@ function handleFmHamburger() {
 }
 
 function createNewMemo(folderId = null) {
+  if (typeof window.ZenTemplates !== "undefined" && window.ZenTemplates.isEditingTemplate()) {
+    window.ZenTemplates.cancelTemplateEdit(true);
+  }
   guardSecurityCrudAutoLock(800);
   forceSaveImmediate();
   targetNewMemoFolderId = folderId; // 🎯 새 노트가 저장될 특정 폴더 위치 기억
@@ -5645,6 +5648,9 @@ function togglePin(id, e) {
 
 // 🚀 [보안 코어 1] 노트 불러오기 (복호화 검문소)
 async function loadMemo(id) {
+  if (typeof window.ZenTemplates !== "undefined" && window.ZenTemplates.isEditingTemplate()) {
+    window.ZenTemplates.cancelTemplateEdit(true);
+  }
   guardSecurityCrudAutoLock(800);
   targetNewMemoFolderId = null; // 🎯 기존 노트를 열 때는 저장 타겟 폴더를 초기화합니다.
   if (currentMemoId === id) return; // 이미 열려있는 노트면 무시 (속도 향상)

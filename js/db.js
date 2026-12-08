@@ -81,6 +81,9 @@ request.onerror = (e) => {
 
 // 2. 에디터 본문 DB 덮어쓰기 및 동기화 스파이 호출
 async function executeSave() {
+  if (typeof window.ZenTemplates !== "undefined" && window.ZenTemplates.isEditingTemplate()) {
+    return;
+  }
   if (
     ((typeof isSecurityUnlocked !== "undefined" && isSecurityUnlocked) ||
       (typeof isEditingSecureMemo !== "undefined" && isEditingSecureMemo)) &&
@@ -171,6 +174,7 @@ async function executeSave() {
   const tx = db.transaction(["memos"], "readwrite");
   const store = tx.objectStore("memos");
   const wasExistingMemo = !!currentMemoId;
+  let titleChanged = !wasExistingMemo;
   let skippedDeleted = false;
   let savedParentId =
     targetNewMemoFolderId !== null
@@ -190,6 +194,7 @@ async function executeSave() {
           return;
         }
         savedParentId = m.parentId;
+        titleChanged = (m.title !== title);
         m.title = title; // 📌 제목은 검색을 위해 무조건 평문 유지!
         if (!isMobileHwpxTitleOnly) {
           m.docType = isHwpxDoc ? "hwpx" : (m.docType === "hwpx" ? "hwpx" : "quill");
@@ -236,7 +241,9 @@ async function executeSave() {
         }
       }
     }
-    loadMemoList(true);
+    if (!wasExistingMemo || titleChanged) {
+      loadMemoList(true);
+    }
     updateUnsyncedCount();
     if (typeof window.ZenHwpxEditor !== "undefined" && isHwpxDoc) {
       window.ZenHwpxEditor.markClean();
@@ -279,9 +286,14 @@ function forceSaveImmediate() {
 // 4. 1.2초 타자 지연 감지 후 저장 트리거
 function triggerAutoSave() {
   if (isLoading) return;
+  if (typeof window.ZenTemplates !== "undefined" && window.ZenTemplates.isEditingTemplate()) {
+    return;
+  }
   updateUIState("typing");
   if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(executeSave, 1200);
+  const isHwpxDoc = typeof currentMemoDocType !== "undefined" && currentMemoDocType === "hwpx";
+  const delayMs = isHwpxDoc ? 6000 : 1200;
+  saveTimer = setTimeout(executeSave, delayMs);
 }
 
 // ============================================================================

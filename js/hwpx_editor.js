@@ -5,7 +5,7 @@
   "use strict";
 
   const HWPX_DATA_PREFIX = "data:application/vnd.hancom.hwpx;base64,";
-  const RHWP_FRAME_SRC = "./lib/rhwp/index.html?v=1.14.2";
+  const RHWP_FRAME_SRC = "./lib/rhwp/index.html?v=1.14.4";
 
   let _frameEl = null;
   let _enginePromise = null;
@@ -595,8 +595,31 @@
     } catch {}
 
     try {
+      const arrowKeys = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
+      let pendingImeArrowCode = "";
+      let pendingImeArrowAt = 0;
+      let lastConsumedImeArrowCode = "";
+      let lastConsumedImeArrowAt = 0;
+
       win.addEventListener("input", markDocChanged, true);
-      win.addEventListener("compositionend", markDocChanged, true);
+      win.addEventListener(
+        "compositionend",
+        () => {
+          try {
+            const ih = deps && typeof deps.getInputHandler === "function" ? deps.getInputHandler() : null;
+            const imeCode =
+              (ih && ih._pendingNavAfterIME && ih._pendingNavAfterIME.code) ||
+              (pendingImeArrowCode && performance.now() - pendingImeArrowAt < 250 ? pendingImeArrowCode : "");
+            if (arrowKeys.has(imeCode)) {
+              lastConsumedImeArrowCode = imeCode;
+              lastConsumedImeArrowAt = performance.now();
+            }
+          } catch {}
+          pendingImeArrowCode = "";
+          markDocChanged();
+        },
+        true
+      );
       win.addEventListener("paste", markDocChanged, true);
       win.addEventListener("cut", markDocChanged, true);
 
@@ -604,6 +627,24 @@
         "keydown",
         (e) => {
           const isCtrl = e.ctrlKey || e.metaKey;
+          // Windows WebView2 한글 IME 조합 중 방향키 2회 이동(compositionend + 후속 keydown) 방지
+          if (arrowKeys.has(e.code)) {
+            if (e.isComposing || e.keyCode === 229) {
+              pendingImeArrowCode = e.code;
+              pendingImeArrowAt = performance.now();
+            } else if (
+              !e.repeat &&
+              lastConsumedImeArrowCode === e.code &&
+              performance.now() - lastConsumedImeArrowAt < 120
+            ) {
+              lastConsumedImeArrowCode = "";
+              e.preventDefault();
+              e.stopImmediatePropagation();
+              e.stopPropagation();
+              return;
+            }
+          }
+
           // 한글 IME 상태에서도 Ctrl+S 가로채기 -> 앱 내부 즉시 저장 (브라우저 다운로드 창 차단)
           if (
             (isCtrl || e.altKey) &&
@@ -612,6 +653,10 @@
           ) {
             e.preventDefault();
             e.stopPropagation();
+            if (typeof window.ZenTemplates !== "undefined" && window.ZenTemplates.isEditingTemplate()) {
+              window.ZenTemplates.saveActiveTemplateEdit();
+              return;
+            }
             if (typeof forceSaveImmediate === "function") {
               _dirty = true;
               forceSaveImmediate();
@@ -624,30 +669,7 @@
             return;
           }
 
-          if (
-            !["Control", "Alt", "Shift", "Meta", "CapsLock", "Escape", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(
-              e.key
-            )
-          ) {
-            markDocChanged();
-          }
-        },
-        true
-      );
-
-      doc.addEventListener(
-        "click",
-        (e) => {
-          const t = e.target;
-          if (
-            t &&
-            (t.closest("button") ||
-              t.closest(".tb-btn") ||
-              t.closest(".sb-btn") ||
-              t.closest(".stb-item") ||
-              t.closest(".md-item") ||
-              t.closest("select"))
-          ) {
+          if (!isCtrl && !e.altKey && (e.key === "Backspace" || e.key === "Delete" || e.key === "Enter")) {
             markDocChanged();
           }
         },
@@ -2019,6 +2041,124 @@
     } catch {}
   }
 
+  async function readFileAsHwpxPayload(file) {
+    if (!file) throw new Error("한글 서식 파일을 찾을 수 없습니다.");
+    const buf = await file.arrayBuffer();
+    const rawBytes = new Uint8Array(buf);
+    const drmCheck = detectDrmSignature(rawBytes, file.name);
+    if (drmCheck.isDrm) {
+      throw new Error(`${drmCheck.reason}로 보호되어 등록할 수 없습니다.`);
+    }
+
+    const isOrigHwpx = String(file.name || "").toLowerCase().endsWith(".hwpx");
+    if (isOrigHwpx) {
+      return {
+        content: wrapHwpxPrefix(uint8ArrayToBase64(rawBytes)),
+        plainText: "",
+      };
+    }
+
+    if (!isHwpxEditorSupportedOnDevice()) {
+      throw new Error(".hwp 형식 서식 변환은 PC 환경에서만 지원됩니다. (.hwpx 파일을 사용해 주세요.)");
+    }
+
+    const prevSnapshot = _active ? exportCurrentSnapshotSync() : null;
+    const prevWasLoading = _isLoadingDoc;
+    try {
+      if (!_engineReady && typeof showToast === "function") {
+        showToast("한글 서식 파일을 변환하고 있습니다...");
+      }
+      const deps = await ensureEngineReady();
+      _isLoadingDoc = true;
+      await deps.loadDocument(rawBytes, file.name);
+      repairStandalonePictureParagraphs(deps);
+      const doc = deps.wasm && deps.wasm.doc;
+      if (!doc || typeof doc.exportHwpx !== "function") {
+        throw new Error("문서를 HWPX 서식 형식으로 변환하지 못했습니다.");
+      }
+      const hwpxBytes = doc.exportHwpx();
+      const plainText = extractPlainTextFromWasmDoc(doc);
+      return {
+        content: wrapHwpxPrefix(uint8ArrayToBase64(hwpxBytes)),
+        plainText,
+      };
+    } finally {
+      if (prevSnapshot && prevSnapshot.ok && prevSnapshot.bytes) {
+        try {
+          const deps = getFrameDeps();
+          if (deps && typeof deps.loadDocument === "function") {
+            await deps.loadDocument(prevSnapshot.bytes, "restore.hwpx");
+            repairAndRelayoutPictureParagraphs(deps, true);
+          }
+        } catch {}
+      }
+      _isLoadingDoc = prevWasLoading;
+    }
+  }
+
+  async function openTemplateForEditing(tpl) {
+    if (!tpl) return false;
+    await enterHwpxMode({ title: tpl.name || "서식 편집" }, tpl.content || "", tpl.plainText || "");
+    return true;
+  }
+
+  async function createMemoFromHwpxTemplate(tpl, folderId = null) {
+    if (!tpl) return null;
+    if (!isHwpxEditorSupportedOnDevice()) {
+      if (typeof showToast === "function") {
+        showToast("모바일에서는 한글 문서 편집을 지원하지 않습니다.");
+      }
+      return null;
+    }
+    if (typeof forceSaveImmediate === "function") forceSaveImmediate();
+
+    const targetFolderId =
+      folderId !== null && folderId !== undefined
+        ? folderId
+        : typeof globalDesktopFolderId !== "undefined"
+          ? globalDesktopFolderId
+          : null;
+
+    try {
+      if (targetFolderId !== null && typeof checkIsUnderSecurity === "function") {
+        const sec = await checkIsUnderSecurity(targetFolderId);
+        if (sec && (typeof currentSecKey === "undefined" || !currentSecKey)) {
+          if (typeof showToast === "function") showToast("보안 폴더 잠금을 먼저 해제해 주세요.");
+          return null;
+        }
+      }
+
+      if (!_engineReady && typeof showToast === "function") {
+        showToast("한글 문서 편집기를 준비하고 있습니다...");
+      }
+      const { newId } = await insertHwpxOrQuillRecord({
+        title: String(tpl.name || "제목 없는 한글 문서").trim() || "제목 없는 한글 문서",
+        docType: "hwpx",
+        content: tpl.content || "",
+        plainText: tpl.plainText || "",
+        parentId: targetFolderId,
+      });
+
+      if (newId && typeof loadMemo === "function") {
+        await loadMemo(newId);
+        setTimeout(() => {
+          const titleInput = document.getElementById("memo-title-input");
+          if (titleInput) {
+            titleInput.focus();
+            titleInput.select();
+          }
+        }, 180);
+      }
+      return newId;
+    } catch (err) {
+      console.error("[ZenHwpxEditor] createMemoFromHwpxTemplate failed:", err);
+      if (typeof showToast === "function") {
+        showToast(err.message || "서식으로 새 한글 문서를 만들지 못했습니다.");
+      }
+      return null;
+    }
+  }
+
   window.ZenHwpxEditor = {
     HWPX_DATA_PREFIX,
     isHwpxMemoRecord,
@@ -2035,6 +2175,9 @@
     triggerPrint,
     insertImageFile,
     createNewHwpxMemo,
+    readFileAsHwpxPayload,
+    openTemplateForEditing,
+    createMemoFromHwpxTemplate,
     importHwpxOrHwpFile,
     importHwpxOrHwpFiles,
     convertCurrentQuillToHwpxCopy,

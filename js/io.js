@@ -2099,44 +2099,52 @@ function backupAllData() {
     db
       .transaction(["memos"], "readonly")
       .objectStore("memos")
-      .getAll().onsuccess = (e) => {
-        const activeMemos = (e.target.result || []).filter(
-          (m) => !m.isDeleted && !m.isPermanentlyDeleted,
-        );
-        const itemById = new Map();
-        activeMemos.forEach((m) => {
-          if (m.id !== undefined && m.id !== null) itemById.set(m.id, m);
-        });
+      .getAll().onsuccess = async (e) => {
+      const activeMemos = (e.target.result || []).filter(
+        (m) => !m.isDeleted && !m.isPermanentlyDeleted,
+      );
+      const itemById = new Map();
+      activeMemos.forEach((m) => {
+        if (m.id !== undefined && m.id !== null) itemById.set(m.id, m);
+      });
 
-        const enrichedMemos = activeMemos.map((m) => {
-          const clone = { ...m };
-          if (clone.parentId !== null && clone.parentId !== undefined) {
-            const p = itemById.get(clone.parentId);
-            if (p && p.syncId && !clone.parentSyncId) {
-              clone.parentSyncId = p.syncId;
-            }
+      const enrichedMemos = activeMemos.map((m) => {
+        const clone = { ...m };
+        if (clone.parentId !== null && clone.parentId !== undefined) {
+          const p = itemById.get(clone.parentId);
+          if (p && p.syncId && !clone.parentSyncId) {
+            clone.parentSyncId = p.syncId;
           }
-          return clone;
-        });
+        }
+        return clone;
+      });
 
-        saveAs(
-          new Blob(
-            [
-              JSON.stringify({
-                type: "ZenBackup",
-                schemaVersion: 2,
-                timestamp: Date.now(),
-                data: enrichedMemos,
-              }),
-            ],
-            {
-              type: "application/json",
-            },
-          ),
-          `MY_Notes_Backup_${Date.now()}.json`,
-        );
-        showToast("전체 백업 파일이 저장되었습니다.\n(기기 다운로드 폴더 확인)");
-      };
+      let tplList = [];
+      if (typeof window.ZenTemplates !== "undefined" && typeof window.ZenTemplates.getAllTemplates === "function") {
+        try {
+          tplList = await window.ZenTemplates.getAllTemplates();
+        } catch {}
+      }
+
+      saveAs(
+        new Blob(
+          [
+            JSON.stringify({
+              type: "ZenBackup",
+              schemaVersion: 2,
+              timestamp: Date.now(),
+              data: enrichedMemos,
+              templates: tplList,
+            }),
+          ],
+          {
+            type: "application/json",
+          },
+        ),
+        `MY_Notes_Backup_${Date.now()}.json`,
+      );
+      showToast("전체 백업 파일이 저장되었습니다.\n(기기 다운로드 폴더 확인)");
+    };
   }, 300);
 }
 
@@ -2691,10 +2699,25 @@ function restoreZenBackupData(parsed, onCompleteCallback) {
   const rawItems = Array.isArray(parsed && parsed.data)
     ? parsed.data.filter((m) => m && !m.isDeleted && !m.isPermanentlyDeleted)
     : [];
+  const rawTemplates = Array.isArray(parsed && parsed.templates)
+    ? parsed.templates.filter((t) => t && t.name)
+    : [];
 
-  if (rawItems.length === 0) {
+  if (rawItems.length === 0 && rawTemplates.length === 0) {
     zenAlert("복원할 노트 데이터가 없습니다.", { title: "백업 복원" });
     if (typeof onCompleteCallback === "function") onCompleteCallback();
+    return;
+  }
+
+  if (rawItems.length === 0 && rawTemplates.length > 0) {
+    if (typeof window.ZenTemplates !== "undefined" && typeof window.ZenTemplates.importTemplatesFromBackup === "function") {
+      window.ZenTemplates.importTemplatesFromBackup(rawTemplates).then((tplCount) => {
+        zenAlert(`복원이 완료되었습니다.\n(복원 서식: ${tplCount}개)`, { title: "백업 복원 완료" });
+        if (typeof onCompleteCallback === "function") onCompleteCallback();
+      });
+    } else if (typeof onCompleteCallback === "function") {
+      onCompleteCallback();
+    }
     return;
   }
 
@@ -3132,15 +3155,22 @@ function restoreZenBackupData(parsed, onCompleteCallback) {
   };
 
   tx.oncomplete = () => {
-    healDatabase(() => {
+    healDatabase(async () => {
+      let restoredTplCount = 0;
+      if (rawTemplates.length > 0 && typeof window.ZenTemplates !== "undefined" && typeof window.ZenTemplates.importTemplatesFromBackup === "function") {
+        try {
+          restoredTplCount = await window.ZenTemplates.importTemplatesFromBackup(rawTemplates);
+        } catch {}
+      }
       loadMemoList();
       const fmPane = document.getElementById("file-manager-pane");
       if (fmPane && fmPane.style.display === "flex" && typeof loadFileManager === "function") {
         loadFileManager(currentFmFolderId);
       }
       if (typeof updateUnsyncedCount === "function") updateUnsyncedCount();
+      const tplMsg = restoredTplCount > 0 ? ` / 복원 서식: ${restoredTplCount}개` : "";
       zenAlert(
-        `복원이 완료되었습니다.\n(복원 노트: ${restoredCount}개 / 복원 폴더: ${restoredFolderCount}개 / 최신 갱신: ${updatedCount}개 / 중복 제외: ${skippedCount}개)`,
+        `복원이 완료되었습니다.\n(복원 노트: ${restoredCount}개 / 복원 폴더: ${restoredFolderCount}개 / 최신 갱신: ${updatedCount}개 / 중복 제외: ${skippedCount}개${tplMsg})`,
         { title: "백업 복원 완료" },
       );
       if (typeof triggerBackgroundSync === "function") triggerBackgroundSync();
