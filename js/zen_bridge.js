@@ -2446,6 +2446,14 @@
         if (dropZone) {
             dropZone.style.pointerEvents = isSending ? "none" : "";
         }
+        if (isDesktopWebViewEnv()) {
+            try {
+                window.chrome.webview.postMessage(JSON.stringify({
+                    type: "blackHoleBusyState",
+                    busy: !!isSending
+                }));
+            } catch { }
+        }
     }
 
     function notifyDesktopBlackHolePortalState(isOpen) {
@@ -5197,7 +5205,7 @@
                 );
                 if (diskRes && diskRes.ok && diskRes.folderPath) {
                     folderPath = diskRes.folderPath;
-                    docFilePath = diskRes.primaryFilePath || `${diskRes.folderPath}\\공문_본문.txt`;
+                    docFilePath = diskRes.primaryFilePath || `${diskRes.folderPath}\\t_data\\공문_본문.txt`;
                     if (Array.isArray(diskRes.copiedAttachments)) {
                         officialCopiedAttachments = diskRes.copiedAttachments.filter(Boolean);
                     }
@@ -5795,7 +5803,7 @@
 
     function handleExternalWindowCaptureStartedEvent(payload) {
         const dropZone = document.getElementById("zen-bh-orb-dropzone");
-        if (!bhIsOpen) return;
+        if (!bhIsOpen || bhSwallowing) return;
 
         const kind = (payload && payload.kind === "official") ? "official" : "memo";
         bhCurrentMode = kind;
@@ -5844,7 +5852,7 @@
                     );
                 }
             }
-        }, 25000);
+        }, 35000);
     }
 
     async function handleCapturedOnnaraOfficialPayload(payload) {
@@ -5929,10 +5937,24 @@
             });
             const waitPromise = new Promise((resolve) => setTimeout(resolve, remainWait));
             [summaryResult] = await Promise.all([analysisPromise, waitPromise]);
-        } finally {
+        } catch (err) {
+            console.warn("[온나라 공문 분석 오류]", err);
             stopBlackHoleCheerRotation();
             bhSwallowing = false;
             setBlackHoleSendingUi(false);
+            setBlackHoleStatusPillText(BH_DEFAULT_PROMPT);
+            if (typeof showToast === "function") {
+                showToast("공문 분석 처리 중 오류가 발생했습니다. 다시 시도해 주세요.");
+            }
+            return;
+        }
+        stopBlackHoleCheerRotation();
+
+        if (summaryResult && summaryResult.cancelled) {
+            bhSwallowing = false;
+            setBlackHoleSendingUi(false);
+            setBlackHoleStatusPillText(BH_DEFAULT_PROMPT);
+            return;
         }
 
         if (payload.downloadWarning && typeof showToast === "function") {
@@ -5946,6 +5968,9 @@
         if (bhIsOpen) {
             closeBlackHolePortal();
             await new Promise((resolve) => setTimeout(resolve, 220));
+        } else {
+            bhSwallowing = false;
+            setBlackHoleSendingUi(false);
         }
         await presentAndFinalizeBlackHoleResult(summaryResult, "official");
     }
@@ -6025,17 +6050,26 @@
             });
             const waitPromise = new Promise((resolve) => setTimeout(resolve, remainWait));
             [summaryResult] = await Promise.all([analysisPromise, waitPromise]);
-        } finally {
+        } catch (err) {
+            console.warn("[밀양 쪽지 분석 오류]", err);
             stopBlackHoleCheerRotation();
             bhSwallowing = false;
             setBlackHoleSendingUi(false);
+            setBlackHoleStatusPillText(BH_DEFAULT_PROMPT);
+            if (typeof showToast === "function") {
+                showToast("쪽지 분석 처리 중 오류가 발생했습니다. 다시 시도해 주세요.");
+            }
+            return;
         }
+        stopBlackHoleCheerRotation();
 
         if (payload.attachmentWarning && typeof showToast === "function") {
             showToast(payload.attachmentWarning);
         }
 
         if (summaryResult && summaryResult.cancelled) {
+            bhSwallowing = false;
+            setBlackHoleSendingUi(false);
             setBlackHoleStatusPillText(BH_DEFAULT_PROMPT);
             if (typeof showToast === "function") showToast("분석을 취소했습니다.");
             return;
@@ -6048,6 +6082,9 @@
         if (bhIsOpen) {
             closeBlackHolePortal();
             await new Promise((resolve) => setTimeout(resolve, 220));
+        } else {
+            bhSwallowing = false;
+            setBlackHoleSendingUi(false);
         }
         await presentAndFinalizeBlackHoleResult(summaryResult, "memo");
     }
@@ -6111,14 +6148,28 @@
             });
 
             [summaryResult] = await Promise.all([analysisPromise, minWaitPromise]);
-        } finally {
+        } catch (err) {
+            console.warn("[블랙홀 문서 분석 오류]", err);
             stopBlackHoleCheerRotation();
             bhSwallowing = false;
             setBlackHoleSendingUi(false);
+            setBlackHoleStatusPillText(BH_DEFAULT_PROMPT);
+            if (typeof showToast === "function") {
+                showToast("문서 분석 처리 중 오류가 발생했습니다. 다시 시도해 주세요.");
+            }
+            return;
         }
-        if (!bhIsOpen) return;
+        stopBlackHoleCheerRotation();
+
+        if (!bhIsOpen) {
+            bhSwallowing = false;
+            setBlackHoleSendingUi(false);
+            return;
+        }
 
         if (summaryResult && summaryResult.cancelled) {
+            bhSwallowing = false;
+            setBlackHoleSendingUi(false);
             setBlackHoleStatusPillText(BH_DEFAULT_PROMPT);
             if (typeof showToast === "function") showToast("분석을 취소했습니다.");
             return;
@@ -6199,15 +6250,28 @@
                 bhSwallowTimer2 = setTimeout(resolve, minWaitMs);
             });
             [promptResult] = await Promise.all([promptPromise, minWaitPromise]);
-        } finally {
+        } catch (err) {
+            console.warn("[MY AI 프롬프트 전송 오류]", err);
             stopBlackHoleCheerRotation();
             bhSwallowing = false;
             setBlackHoleSendingUi(false);
+            setBlackHoleStatusPillText(BH_DEFAULT_PROMPT);
+            if (typeof showToast === "function") {
+                showToast("프롬프트 전송 중 오류가 발생했습니다. 다시 시도해 주세요.");
+            }
+            return;
+        }
+        stopBlackHoleCheerRotation();
+
+        if (!bhIsOpen) {
+            bhSwallowing = false;
+            setBlackHoleSendingUi(false);
+            return;
         }
 
-        if (!bhIsOpen) return;
-
         if (promptResult && promptResult.cancelled) {
+            bhSwallowing = false;
+            setBlackHoleSendingUi(false);
             setBlackHoleStatusPillText(BH_DEFAULT_PROMPT);
             if (typeof showToast === "function") showToast("분석을 취소했습니다.");
             return;

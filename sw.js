@@ -1,5 +1,5 @@
 // 캐시 이름 (앱을 업데이트할 때마다 v2, v3... 로 숫자를 올려주세요!)
-const CACHE_NAME = 'zennotes-cache-v1.14.2';
+const CACHE_NAME = 'zennotes-cache-v1.14.3';
 const NER_MODEL_CACHE_NAME = 'zennotes-ner-model-v1';
 const RHWP_ENGINE_CACHE_NAME = 'zennotes-rhwp-v1';
 
