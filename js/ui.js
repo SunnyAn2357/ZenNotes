@@ -1590,10 +1590,17 @@ function triggerBankAutoLock(reason = "auto") {
 
   // [2중 잠금] 보안 폴더 암호화 자동 저장 + 암호키 파기 + 보안 노트 대피 + 보안 폴더 퇴거
   const wasUnlocked = !!currentSecKey || isSecurityUnlocked || isEditingSecureMemo;
+  const isHwpxDoc = typeof currentMemoDocType !== "undefined" && currentMemoDocType === "hwpx";
+  const hwpxDirty =
+    isHwpxDoc &&
+    typeof window.ZenHwpxEditor !== "undefined" &&
+    typeof window.ZenHwpxEditor.isDirty === "function" &&
+    window.ZenHwpxEditor.isDirty();
   const hasPendingChanges = Boolean(
     (typeof saveTimer !== "undefined" && saveTimer) ||
       (typeof pendingSave !== "undefined" && pendingSave) ||
-      (typeof isSaving !== "undefined" && isSaving)
+      (typeof isSaving !== "undefined" && isSaving) ||
+      hwpxDirty
   );
 
   // 작성 중이던 보안 노트가 있다면 키를 지우기 직전 스냅샷과 키 참조를 확보
@@ -1602,22 +1609,51 @@ function triggerBankAutoLock(reason = "auto") {
     if (hasPendingChanges || !currentMemoId) {
       const titleInputEl = document.getElementById("memo-title-input");
       const rawTitle = titleInputEl ? titleInputEl.value : "";
-      const contentHtml =
-        typeof quill !== "undefined" && quill ? quill.root.innerHTML : "";
-      const plainTextStr =
-        typeof quill !== "undefined" && quill ? quill.getText() : "";
-      secureSnapshot = {
-        cryptoKey: currentSecKey,
-        memoId: currentMemoId,
-        targetParentId:
-          typeof targetNewMemoFolderId !== "undefined"
-            ? targetNewMemoFolderId
-            : null,
-        rawTitle: rawTitle,
-        title: rawTitle.trim() || "제목 없는 노트",
-        content: contentHtml,
-        plainText: plainTextStr,
-      };
+      if (isHwpxDoc && typeof window.ZenHwpxEditor !== "undefined") {
+        const hasHwpxBody =
+          typeof window.ZenHwpxEditor.hasMeaningfulContent === "function" &&
+          window.ZenHwpxEditor.hasMeaningfulContent();
+        if (currentMemoId || rawTitle.trim() !== "" || hasHwpxBody) {
+          const snap =
+            typeof window.ZenHwpxEditor.exportCurrentSnapshotSync === "function"
+              ? window.ZenHwpxEditor.exportCurrentSnapshotSync()
+              : { ok: false };
+          if (snap && snap.ok) {
+            secureSnapshot = {
+              cryptoKey: currentSecKey,
+              memoId: currentMemoId,
+              docType: "hwpx",
+              hasContent: hasHwpxBody,
+              targetParentId:
+                typeof targetNewMemoFolderId !== "undefined"
+                  ? targetNewMemoFolderId
+                  : null,
+              rawTitle: rawTitle,
+              title: rawTitle.trim() || "제목 없는 한글 문서",
+              content: snap.content,
+              plainText: snap.plainText || "",
+            };
+          }
+        }
+      } else {
+        const contentHtml =
+          typeof quill !== "undefined" && quill ? quill.root.innerHTML : "";
+        const plainTextStr =
+          typeof quill !== "undefined" && quill ? quill.getText() : "";
+        secureSnapshot = {
+          cryptoKey: currentSecKey,
+          memoId: currentMemoId,
+          docType: "quill",
+          targetParentId:
+            typeof targetNewMemoFolderId !== "undefined"
+              ? targetNewMemoFolderId
+              : null,
+          rawTitle: rawTitle,
+          title: rawTitle.trim() || "제목 없는 노트",
+          content: contentHtml,
+          plainText: plainTextStr,
+        };
+      }
     }
     if (typeof saveTimer !== "undefined" && saveTimer) {
       clearTimeout(saveTimer);

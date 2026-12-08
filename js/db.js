@@ -101,9 +101,8 @@ async function executeSave() {
     return;
   }
 
-  const title =
-    document.getElementById("memo-title-input").value.trim() ||
-    (isHwpxDoc ? "제목 없는 한글 문서" : "제목 없는 노트");
+  const rawTitle = document.getElementById("memo-title-input").value.trim();
+  const title = rawTitle || (isHwpxDoc ? "제목 없는 한글 문서" : "제목 없는 노트");
 
   let content = "";
   let plainText = "";
@@ -115,7 +114,26 @@ async function executeSave() {
       !window.ZenHwpxEditor.isHwpxEditorSupportedOnDevice()
     ) {
       isMobileHwpxTitleOnly = true;
+      if (!currentMemoId && !rawTitle) {
+        updateUIState("saved");
+        saveTimer = null;
+        return;
+      }
     } else if (typeof window.ZenHwpxEditor !== "undefined") {
+      if (!currentMemoId && !rawTitle) {
+        const hasHwpxBody =
+          typeof window.ZenHwpxEditor.hasMeaningfulContent === "function"
+            ? window.ZenHwpxEditor.hasMeaningfulContent()
+            : false;
+        if (!hasHwpxBody) {
+          updateUIState("saved");
+          saveTimer = null;
+          if (typeof window.ZenHwpxEditor.markClean === "function") {
+            window.ZenHwpxEditor.markClean();
+          }
+          return;
+        }
+      }
       const snap = window.ZenHwpxEditor.exportCurrentSnapshotSync();
       if (!snap.ok) {
         pendingSave = true;
@@ -134,7 +152,7 @@ async function executeSave() {
     // 신규 노트인데 내용이 아무것도 없으면 저장하지 않음
     if (
       !currentMemoId &&
-      !document.getElementById("memo-title-input").value.trim() &&
+      !rawTitle &&
       hasNoText &&
       hasNoMediaOrBlock
     ) {
@@ -1376,14 +1394,15 @@ async function saveSecureMemoSnapshotAndWipe(snapshot) {
   snapshot.cryptoKey = null;
 
   try {
+    const isHwpxSnap = snapshot.docType === "hwpx";
     const rawTitle = typeof snapshot.rawTitle === "string" ? snapshot.rawTitle : "";
-    const title = (snapshot.title || rawTitle.trim() || "제목 없는 노트");
+    const title = snapshot.title || rawTitle.trim() || (isHwpxSnap ? "제목 없는 한글 문서" : "제목 없는 노트");
     const content = snapshot.content || "";
     const plainText = snapshot.plainText || "";
     const hasNoText = plainText.trim() === "";
     const hasNoImage = !content.includes("<img");
 
-    if (!snapshot.memoId && rawTitle.trim() === "" && hasNoText && hasNoImage) {
+    if (!snapshot.memoId && rawTitle.trim() === "" && (isHwpxSnap ? !snapshot.hasContent : (hasNoText && hasNoImage))) {
       return;
     }
 
@@ -1398,6 +1417,7 @@ async function saveSecureMemoSnapshotAndWipe(snapshot) {
         const m = e.target.result;
         if (!m || m.isDeleted || m.isPermanentlyDeleted) return;
         m.title = title;
+        m.docType = isHwpxSnap ? "hwpx" : (m.docType === "hwpx" ? "hwpx" : "quill");
         m.content = finalContent;
         m.plainText = finalPlainText;
         m.updatedAt = Date.now();
@@ -1411,6 +1431,7 @@ async function saveSecureMemoSnapshotAndWipe(snapshot) {
       const insertNew = (parentSyncId) => {
         const memoData = {
           title,
+          docType: isHwpxSnap ? "hwpx" : "quill",
           content: finalContent,
           plainText: finalPlainText,
           updatedAt: Date.now(),

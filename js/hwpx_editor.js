@@ -5,7 +5,7 @@
   "use strict";
 
   const HWPX_DATA_PREFIX = "data:application/vnd.hancom.hwpx;base64,";
-  const RHWP_FRAME_SRC = "./lib/rhwp/index.html?v=1.14.4";
+  const RHWP_FRAME_SRC = "./lib/rhwp/index.html?v=1.14.5";
 
   let _frameEl = null;
   let _enginePromise = null;
@@ -17,6 +17,7 @@
   let _hooksAttached = false;
   let _cachedBlankBytes = null;
   let _lastSaveToastAt = 0;
+  let _blankInitialParaLen = 0;
   let _mobileCurrentBytes = null;
   let _mobileCurrentTitle = "";
   const _pendingHwpxMyPdfEdits = new Map();
@@ -657,6 +658,15 @@
               window.ZenTemplates.saveActiveTemplateEdit();
               return;
             }
+            const curId = typeof currentMemoId !== "undefined" ? currentMemoId : null;
+            const titleEl = document.getElementById("memo-title-input");
+            const hasRawTitle = Boolean(titleEl && titleEl.value.trim());
+            if (!curId && !hasRawTitle && !hasMeaningfulContent()) {
+              if (typeof showToast === "function") {
+                showToast("저장할 내용이 없습니다.");
+              }
+              return;
+            }
             if (typeof forceSaveImmediate === "function") {
               _dirty = true;
               forceSaveImmediate();
@@ -831,6 +841,10 @@
     if (colCenter) {
       colCenter.classList.toggle("is-hwpx-mode", !!isHwpx);
     }
+    const titleInput = document.getElementById("memo-title-input");
+    if (titleInput) {
+      titleInput.placeholder = isHwpx ? "제목 없는 한글 문서" : "제목 없는 노트";
+    }
     if (typeof syncRightPaneForDocType === "function") {
       syncRightPaneForDocType(isHwpx ? "hwpx" : "quill");
     }
@@ -861,6 +875,9 @@
     _active = true;
     _dirty = false;
     _isLoadingDoc = true;
+    if (typeof currentMemoDocType !== "undefined") {
+      currentMemoDocType = "hwpx";
+    }
     if (typeof window !== "undefined") {
       window.currentMemoDocType = "hwpx";
     }
@@ -884,6 +901,7 @@
         ((memoRecord && memoRecord.title) || "문서").replace(/[\\/:*?"<>|]+/g, "_").trim() || "문서";
 
       if (rawBytes && rawBytes.byteLength > 0) {
+        _blankInitialParaLen = 0;
         await deps.loadDocument(rawBytes, `${safeName}.hwpx`);
         // [V1.13.3] 재로딩 없이 문단 레이아웃 캐시만 강제 재계산해 그림-표 겹침을 방지하고 즉시 리페인트
         const touched = repairAndRelayoutPictureParagraphs(deps, true);
@@ -898,6 +916,10 @@
       } else {
         await ensureBlankDocumentCreated(deps);
         applyDefaultHangulFont(deps);
+        _blankInitialParaLen =
+          deps.wasm && typeof deps.wasm.getParagraphLength === "function"
+            ? Number(deps.wasm.getParagraphLength(0, 0) || 0)
+            : 0;
       }
 
       syncTheme(getParentThemeName());
@@ -912,6 +934,10 @@
       setTimeout(() => {
         _isLoadingDoc = false;
         _dirty = false;
+        if (typeof pendingSave !== "undefined" && pendingSave && typeof executeSave === "function") {
+          pendingSave = false;
+          executeSave();
+        }
       }, 220);
     }
   }
@@ -921,6 +947,9 @@
     _dirty = false;
     _isLoadingDoc = false;
     _mobileCurrentBytes = null;
+    if (typeof currentMemoDocType !== "undefined") {
+      currentMemoDocType = "quill";
+    }
     if (typeof window !== "undefined") {
       window.currentMemoDocType = "quill";
     }
@@ -943,6 +972,54 @@
       return String(raw);
     } catch {
       return "";
+    }
+  }
+
+  function hasMeaningfulContent() {
+    if (!_active || _isLoadingDoc) return false;
+    try {
+      const deps = getFrameDeps();
+      const wasm = deps && deps.wasm;
+      const doc = wasm && wasm.doc;
+      if (!doc) return false;
+
+      const text = extractPlainTextFromWasmDoc(doc).replace(/[\s\u200B\uFEFF\u00A0]+/g, "");
+      if (text !== "") return true;
+
+      const secCount = typeof wasm.getSectionCount === "function" ? Math.max(1, wasm.getSectionCount()) : 1;
+      if (secCount > 1) return true;
+
+      for (let s = 0; s < secCount; s++) {
+        const paraCount =
+          typeof wasm.getParagraphCount === "function"
+            ? wasm.getParagraphCount(s)
+            : typeof doc.getParagraphCount === "function"
+              ? doc.getParagraphCount(s)
+              : 1;
+        if (paraCount > 1) return true;
+        for (let p = 0; p < paraCount; p++) {
+          for (let ci = 0; ci < 16; ci++) {
+            try {
+              if (typeof wasm.getTableDimensions === "function" && wasm.getTableDimensions(s, p, ci)) {
+                return true;
+              }
+            } catch {}
+            try {
+              if (typeof doc.getPictureProperties === "function" && doc.getPictureProperties(s, p, ci)) {
+                return true;
+              }
+            } catch {}
+          }
+        }
+      }
+
+      if (typeof wasm.getParagraphLength === "function") {
+        const curLen = Number(wasm.getParagraphLength(0, 0) || 0);
+        if (curLen > _blankInitialParaLen) return true;
+      }
+      return false;
+    } catch {
+      return false;
     }
   }
 
@@ -1175,7 +1252,18 @@
       }
       return null;
     }
+    if (typeof window.ZenTemplates !== "undefined" && window.ZenTemplates.isEditingTemplate()) {
+      window.ZenTemplates.cancelTemplateEdit(true);
+    }
+    if (typeof guardSecurityCrudAutoLock === "function") {
+      guardSecurityCrudAutoLock(800);
+    }
     if (typeof forceSaveImmediate === "function") forceSaveImmediate();
+
+    const waitDeadline = Date.now() + 600;
+    while (typeof isSaving !== "undefined" && isSaving && Date.now() < waitDeadline) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
 
     const targetFolderId =
       folderId !== null && folderId !== undefined
@@ -1185,38 +1273,71 @@
           : null;
 
     try {
+      let isSec = false;
       if (targetFolderId !== null && typeof checkIsUnderSecurity === "function") {
-        const sec = await checkIsUnderSecurity(targetFolderId);
-        if (sec && (typeof currentSecKey === "undefined" || !currentSecKey)) {
+        isSec = !!(await checkIsUnderSecurity(targetFolderId));
+        if (isSec && (typeof currentSecKey === "undefined" || !currentSecKey)) {
           if (typeof showToast === "function") showToast("보안 폴더 잠금을 먼저 해제해 주세요.");
           return null;
         }
       }
 
+      if (typeof closeFileManager === "function") closeFileManager();
+
+      const previousMemoId = typeof currentMemoId !== "undefined" ? currentMemoId : null;
+      if (previousMemoId && typeof purgeMemoIfEmpty === "function") {
+        purgeMemoIfEmpty(previousMemoId);
+      }
+
+      if (typeof targetNewMemoFolderId !== "undefined") targetNewMemoFolderId = targetFolderId;
+      if (typeof isEditingSecureMemo !== "undefined") isEditingSecureMemo = isSec;
+      if (typeof currentMemoId !== "undefined") currentMemoId = null;
+      if (typeof selectedMemos !== "undefined" && selectedMemos && typeof selectedMemos.clear === "function") {
+        selectedMemos.clear();
+      }
+      if (typeof lastSelectedId !== "undefined") lastSelectedId = null;
+
+      const titleInput = document.getElementById("memo-title-input");
+      if (titleInput) titleInput.value = "";
+      document.title = "새 한글 문서";
+
+      if (targetFolderId !== null && targetFolderId !== undefined) {
+        if (typeof sidebarDriveCollapsed !== "undefined") sidebarDriveCollapsed = false;
+        try {
+          if (typeof SIDEBAR_DRIVE_COLLAPSED_KEY !== "undefined") {
+            localStorage.setItem(SIDEBAR_DRIVE_COLLAPSED_KEY, "false");
+          }
+        } catch {}
+        if (typeof window.expandSidebarFolderInMemory === "function") {
+          window.expandSidebarFolderInMemory(targetFolderId);
+        }
+        if (typeof window.saveSidebarExpandedState === "function") {
+          window.saveSidebarExpandedState();
+        }
+      }
+
+      if (typeof checkAuthState === "function") checkAuthState();
+      if (typeof loadMemoList === "function") loadMemoList(false);
+      if (typeof updateLeftMenuCurrentFolderPath === "function") {
+        updateLeftMenuCurrentFolderPath();
+      }
+      if (typeof closeAllPanelsMobile === "function") closeAllPanelsMobile();
+
       if (!_engineReady && typeof showToast === "function") {
         showToast("한글 문서 편집기를 준비하고 있습니다...");
       }
-      const blankBytes = await buildBlankHwpxBytes();
-      const b64 = uint8ArrayToBase64(blankBytes);
-      const { newId } = await insertHwpxOrQuillRecord({
-        title: "제목 없는 한글 문서",
-        docType: "hwpx",
-        content: wrapHwpxPrefix(b64),
-        plainText: "",
-        parentId: targetFolderId,
-      });
 
-      if (newId && typeof loadMemo === "function") {
-        await loadMemo(newId);
-        setTimeout(() => {
-          const titleInput = document.getElementById("memo-title-input");
-          if (titleInput) {
-            titleInput.focus();
-            titleInput.select();
-          }
-        }, 180);
-      }
-      return newId;
+      // [V1.14.5] 빈 한글 문서는 화면에만 열고 제목·본문 입력 시점에 DB 저장
+      await enterHwpxMode({ title: "" }, "", "");
+
+      setTimeout(() => {
+        if (typeof window.isAppScreenLocked === "function" && window.isAppScreenLocked()) return;
+        const tInput = document.getElementById("memo-title-input");
+        if (tInput && window.innerWidth > 768) {
+          tInput.focus();
+        }
+      }, 120);
+      return null;
     } catch (err) {
       console.error("[ZenHwpxEditor] createNewHwpxMemo failed:", err);
       if (typeof showToast === "function") {
@@ -2172,6 +2293,7 @@
     exportCurrentSnapshotSync,
     exportCurrentHtml,
     getCurrentPlainText,
+    hasMeaningfulContent,
     triggerPrint,
     insertImageFile,
     createNewHwpxMemo,
