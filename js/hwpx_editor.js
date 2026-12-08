@@ -5,7 +5,7 @@
   "use strict";
 
   const HWPX_DATA_PREFIX = "data:application/vnd.hancom.hwpx;base64,";
-  const RHWP_FRAME_SRC = "./lib/rhwp/index.html?v=1.14.5";
+  const RHWP_FRAME_SRC = "./lib/rhwp/index.html?v=1.14.6";
 
   let _frameEl = null;
   let _enginePromise = null;

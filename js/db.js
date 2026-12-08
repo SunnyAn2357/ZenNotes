@@ -255,7 +255,7 @@ async function executeSave() {
         }
       } else {
         if (typeof recordRecentNote === "function") {
-          recordRecentNote(currentMemoId, savedParentId, title, isSecure);
+          recordRecentNote(currentMemoId, savedParentId, title, isSecure, isHwpxDoc ? "hwpx" : "quill");
         }
       }
     }

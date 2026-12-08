@@ -836,6 +836,18 @@ body.light-theme .recent-notes-submenu {
     color: var(--security) !important;
 }
 
+.recent-note-item .recent-note-icon-hwpx {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+}
+
+.recent-note-item:hover .recent-note-icon-hwpx,
+.recent-note-item.is-current .recent-note-icon-hwpx {
+    color: var(--accent);
+    opacity: 1;
+}
+
 .recent-note-title {
     white-space: nowrap;
     overflow: hidden;
@@ -7332,8 +7344,10 @@ body.light-theme .fm-list.fm-tree .tree-row {
     border: 1px solid var(--border);
     background: var(--bg);
     color: var(--text-main);
-    font-size: 11.5px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    font-family: "Pretendard", "Nanum Gothic", "Malgun Gothic", -apple-system, BlinkMacSystemFont, sans-serif;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

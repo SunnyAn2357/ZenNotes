@@ -2048,12 +2048,12 @@ const RECENT_NOTES_COUNT_KEY = "zen_recent_notes_count";
 
 function getMaxRecentNotesCount() {
   const val = parseInt(localStorage.getItem(RECENT_NOTES_COUNT_KEY), 10);
-  return [3, 5, 7, 10].includes(val) ? val : 5; // 기본값: 5개
+  return [10, 15, 20, 30].includes(val) ? val : 15; // 기본값: 15개
 }
 
 function setSettingRecentNotesCount(count) {
   const val = parseInt(count, 10);
-  if ([3, 5, 7, 10].includes(val)) {
+  if ([10, 15, 20, 30].includes(val)) {
     localStorage.setItem(RECENT_NOTES_COUNT_KEY, String(val));
     updateSegmentedActive('setting-recent-count-segmented', String(val));
     renderRecentNotesList();
@@ -2076,19 +2076,29 @@ function getRecentNotes() {
 
 function saveRecentNotes(list) {
   try {
-    // 저장소에는 넉넉하게 최대 20개까지 보관하여 개수를 늘렸을 때 즉시 살아나도록 함
+    // 저장소에는 넉넉하게 최대 40개까지 보관하여 개수를 늘렸을 때 즉시 살아나도록 함
     localStorage.setItem(
       RECENT_NOTES_STORAGE_KEY,
-      JSON.stringify(list.slice(0, 20)),
+      JSON.stringify(list.slice(0, 40)),
     );
   } catch (e) {
     console.warn("최근 노트 저장 실패:", e);
   }
 }
 
-function recordRecentNote(id, parentId, title, isSecure = false) {
+function recordRecentNote(id, parentId, title, isSecure = false, docType = null) {
   if (!id) return;
   const numId = Number(id);
+  const resolvedDocType =
+    docType === "hwpx"
+      ? "hwpx"
+      : docType === "quill"
+        ? "quill"
+        : typeof currentMemoDocType !== "undefined" &&
+            Number(currentMemoId) === numId &&
+            currentMemoDocType === "hwpx"
+          ? "hwpx"
+          : "quill";
   let list = getRecentNotes();
   list = list.filter((item) => Number(item.id) !== numId);
   list.unshift({
@@ -2096,6 +2106,7 @@ function recordRecentNote(id, parentId, title, isSecure = false) {
     parentId: parentId !== undefined ? parentId : null,
     title: (title || "제목 없는 노트").trim() || "제목 없는 노트",
     isSecure: !!isSecure,
+    docType: resolvedDocType,
     openedAt: Date.now(),
   });
   saveRecentNotes(list);
@@ -2147,11 +2158,27 @@ function renderRecentNotesList() {
     const div = document.createElement("div");
     const isCurrent = Number(currentMemoId) === Number(item.id);
     div.className = `recent-note-item ${isCurrent ? "is-current" : ""}`;
-    const iconClass = item.isSecure
-      ? "fa-solid fa-lock sec-lock-icon"
-      : "fa-regular fa-file-lines";
+    let isHwpx = item.docType === "hwpx";
+    if (!item.docType) {
+      const cachedMemo =
+        window.__zenTreeDataCache &&
+        window.__zenTreeDataCache.byId &&
+        window.__zenTreeDataCache.byId.get(Number(item.id));
+      if (
+        cachedMemo &&
+        typeof window.ZenHwpxEditor !== "undefined" &&
+        window.ZenHwpxEditor.isHwpxMemoRecord(cachedMemo)
+      ) {
+        isHwpx = true;
+      }
+    }
+    const iconHtml = item.isSecure
+      ? '<i class="fa-solid fa-lock sec-lock-icon"></i>'
+      : isHwpx
+        ? '<span class="recent-note-icon-hwpx tree-note-icon-hwpx" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4.2" /><line x1="12" y1="6.6" x2="12" y2="8.8" /><line x1="7.4" y1="9.8" x2="16.6" y2="9.8" /><circle cx="12" cy="14.7" r="2.8" /></svg></span>'
+        : '<i class="fa-regular fa-file-lines"></i>';
     div.innerHTML = `
-      <i class="${iconClass}"></i>
+      ${iconHtml}
       <span class="recent-note-title">${escapeHtmlSafe(item.title || "제목 없는 노트")}</span>
     `;
     div.onclick = (e) => {

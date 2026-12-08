@@ -5728,9 +5728,9 @@ async function loadMemo(id) {
           quill.root.innerHTML = finalContent;
         }
 
-        // 🎯 [V4.2.2] 성공적으로 열람(및 복호화)된 노트를 최근 노트 목록(최대 10개)에 기록
+        // 🎯 [V4.2.2] 성공적으로 열람(및 복호화)된 노트를 최근 노트 목록에 기록
         if (typeof recordRecentNote === "function") {
-          recordRecentNote(m.id, m.parentId, m.title, isEditingSecureMemo);
+          recordRecentNote(m.id, m.parentId, m.title, isEditingSecureMemo, isHwpxDoc ? "hwpx" : "quill");
         }
         if (typeof updateLeftMenuCurrentFolderPath === "function") {
           updateLeftMenuCurrentFolderPath();
