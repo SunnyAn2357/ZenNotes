@@ -5,7 +5,12 @@
   "use strict";
 
   const HWPX_DATA_PREFIX = "data:application/vnd.hancom.hwpx;base64,";
-  const RHWP_FRAME_SRC = "./lib/rhwp/index.html?v=1.14.6";
+  const RHWP_FRAME_SRC = "./lib/rhwp/index.html?v=1.14.7";
+  const RHWP_TEXT_COLOR_RECENT_KEY = "zen_hwpx_recent_text_colors";
+  const RHWP_TEXT_COLOR_PALETTE = [
+    "#111827", "#475569", "#dc2626", "#c2410c", "#b45309", "#15803d",
+    "#0f766e", "#1d4ed8", "#4338ca", "#7e22ce", "#be185d", "#000000"
+  ];
 
   let _frameEl = null;
   let _enginePromise = null;
@@ -576,6 +581,293 @@
     }
   }
 
+  function loadRecentTextColors() {
+    try {
+      const raw = localStorage.getItem(RHWP_TEXT_COLOR_RECENT_KEY);
+      if (!raw) return [];
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr)
+        ? arr.filter((c) => typeof c === "string" && /^#[0-9a-fA-F]{6}$/.test(c)).slice(0, 6)
+        : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function recordRecentTextColor(hex) {
+    const clean = String(hex || "").trim().toLowerCase();
+    if (!/^#[0-9a-f]{6}$/.test(clean)) return;
+    try {
+      const prev = loadRecentTextColors().filter((c) => c.toLowerCase() !== clean);
+      prev.unshift(clean);
+      localStorage.setItem(RHWP_TEXT_COLOR_RECENT_KEY, JSON.stringify(prev.slice(0, 6)));
+    } catch {}
+  }
+
+  function installTextColorPaletteExtension(deps) {
+    try {
+      const win = _frameEl && _frameEl.contentWindow;
+      const doc = _frameEl && _frameEl.contentDocument;
+      if (!win || !doc || !deps) return;
+
+      const btn = doc.getElementById("btn-text-color");
+      const picker = doc.getElementById("text-color-picker");
+      const colorBar = doc.getElementById("color-bar");
+      const wrap = btn ? btn.closest(".sb-color-wrap") || btn.parentElement : null;
+      if (!btn || !picker || !wrap || btn._zenColorPaletteInstalled) return;
+      btn._zenColorPaletteInstalled = true;
+
+      if (!doc.getElementById("zen-rhwp-text-color-style")) {
+        const st = doc.createElement("style");
+        st.id = "zen-rhwp-text-color-style";
+        st.textContent = `
+          .zen-rhwp-color-palette {
+            position: absolute;
+            top: calc(100% + 2px);
+            left: 0;
+            z-index: 320;
+            min-width: 174px;
+            padding: 8px;
+            border-radius: 10px;
+            background: var(--color-surface-raised, #ffffff);
+            color: var(--color-text, #111827);
+            border: 1px solid var(--ui-border-strong, #cbd5e1);
+            box-shadow: var(--shadow-light, 0 8px 24px rgba(15, 23, 42, 0.18));
+            display: none;
+            user-select: none;
+          }
+          .zen-rhwp-color-palette.is-open { display: block; }
+          .zen-rhwp-color-section-label {
+            font-size: 10.5px;
+            font-weight: 600;
+            opacity: 0.7;
+            margin: 0 0 5px 1px;
+          }
+          .zen-rhwp-color-grid {
+            display: grid;
+            grid-template-columns: repeat(6, 22px);
+            gap: 5px;
+            margin-bottom: 7px;
+          }
+          .zen-rhwp-color-swatch {
+            width: 22px;
+            height: 22px;
+            padding: 0;
+            border-radius: 5px;
+            border: 1px solid rgba(128, 128, 128, 0.35);
+            cursor: pointer;
+            transition: transform 0.1s ease;
+          }
+          .zen-rhwp-color-swatch:hover {
+            transform: scale(1.12);
+            border-color: var(--color-accent, #2b82c9);
+          }
+          .zen-rhwp-color-actions {
+            display: flex;
+            gap: 5px;
+            padding-top: 6px;
+            border-top: 1px solid var(--ui-border-light, #e2e8f0);
+          }
+          .zen-rhwp-color-act-btn {
+            flex: 1;
+            padding: 4px 6px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 500;
+            border: 1px solid var(--ui-border-strong, #cbd5e1);
+            background: var(--color-surface, #f8fafc);
+            color: var(--color-text, #111827);
+            cursor: pointer;
+            white-space: nowrap;
+          }
+          .zen-rhwp-color-act-btn:hover {
+            border-color: var(--color-accent, #2b82c9);
+          }
+        `;
+        (doc.head || doc.documentElement).appendChild(st);
+      }
+
+      let palette = doc.getElementById("zen-rhwp-text-color-palette");
+      if (!palette) {
+        palette = doc.createElement("div");
+        palette.id = "zen-rhwp-text-color-palette";
+        palette.className = "zen-rhwp-color-palette";
+        wrap.appendChild(palette);
+      }
+
+      const applyTextColor = (hex) => {
+        const clean = String(hex || "#111827").trim();
+        try {
+          picker.value = clean;
+        } catch {}
+        if (colorBar) colorBar.style.background = clean;
+        if (deps.eventBus && typeof deps.eventBus.emit === "function") {
+          deps.eventBus.emit("format-char", { textColor: clean });
+        }
+        recordRecentTextColor(clean);
+        palette.classList.remove("is-open");
+        markDocChanged();
+        try {
+          const ih = deps.getInputHandler && deps.getInputHandler();
+          if (ih && typeof ih.focusTextarea === "function") ih.focusTextarea();
+        } catch {}
+      };
+
+      const renderPalette = () => {
+        palette.innerHTML = "";
+
+        const baseLabel = doc.createElement("div");
+        baseLabel.className = "zen-rhwp-color-section-label";
+        baseLabel.textContent = "글자 색상 (12색)";
+        palette.appendChild(baseLabel);
+
+        const grid = doc.createElement("div");
+        grid.className = "zen-rhwp-color-grid";
+        RHWP_TEXT_COLOR_PALETTE.forEach((hex) => {
+          const sw = doc.createElement("button");
+          sw.type = "button";
+          sw.className = "zen-rhwp-color-swatch";
+          sw.style.background = hex;
+          sw.title = hex;
+          sw.setAttribute("data-color", hex);
+          sw.addEventListener("mousedown", (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            applyTextColor(hex);
+          });
+          grid.appendChild(sw);
+        });
+        palette.appendChild(grid);
+
+        const recents = loadRecentTextColors();
+        if (recents.length > 0) {
+          const recLabel = doc.createElement("div");
+          recLabel.className = "zen-rhwp-color-section-label";
+          recLabel.textContent = "최근 사용 색";
+          palette.appendChild(recLabel);
+
+          const recGrid = doc.createElement("div");
+          recGrid.className = "zen-rhwp-color-grid";
+          recents.forEach((hex) => {
+            const sw = doc.createElement("button");
+            sw.type = "button";
+            sw.className = "zen-rhwp-color-swatch";
+            sw.style.background = hex;
+            sw.title = hex;
+            sw.setAttribute("data-recent-color", hex);
+            sw.addEventListener("mousedown", (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              applyTextColor(hex);
+            });
+            recGrid.appendChild(sw);
+          });
+          palette.appendChild(recGrid);
+        }
+
+        const actions = doc.createElement("div");
+        actions.className = "zen-rhwp-color-actions";
+
+        const defaultBtn = doc.createElement("button");
+        defaultBtn.type = "button";
+        defaultBtn.className = "zen-rhwp-color-act-btn";
+        defaultBtn.textContent = "기본 검정";
+        defaultBtn.addEventListener("mousedown", (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          applyTextColor("#000000");
+        });
+
+        const customBtn = doc.createElement("button");
+        customBtn.type = "button";
+        customBtn.className = "zen-rhwp-color-act-btn";
+        customBtn.textContent = "다른 색...";
+        customBtn.addEventListener("mousedown", (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          palette.classList.remove("is-open");
+          picker.click();
+        });
+
+        actions.appendChild(defaultBtn);
+        actions.appendChild(customBtn);
+        palette.appendChild(actions);
+      };
+
+      btn.addEventListener(
+        "mousedown",
+        (ev) => {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          ev.stopPropagation();
+          const willOpen = !palette.classList.contains("is-open");
+          if (willOpen) {
+            renderPalette();
+            palette.classList.add("is-open");
+          } else {
+            palette.classList.remove("is-open");
+          }
+        },
+        true
+      );
+
+      picker.addEventListener("change", () => {
+        if (picker.value) {
+          recordRecentTextColor(picker.value);
+          markDocChanged();
+        }
+        palette.classList.remove("is-open");
+      });
+
+      doc.addEventListener(
+        "mousedown",
+        (ev) => {
+          if (palette.classList.contains("is-open") && !wrap.contains(ev.target)) {
+            palette.classList.remove("is-open");
+          }
+        },
+        true
+      );
+      doc.addEventListener(
+        "keydown",
+        (ev) => {
+          if (ev.key === "Escape" && palette.classList.contains("is-open")) {
+            palette.classList.remove("is-open");
+          }
+        },
+        true
+      );
+    } catch (err) {
+      console.warn("[ZenHwpxEditor] installTextColorPaletteExtension warning:", err);
+    }
+  }
+
+  function extractPartialCellSelectionText(deps, ctx, range) {
+    try {
+      if (!deps || !deps.wasm || typeof deps.wasm.exportControlHtml !== "function" || !ctx || !range) {
+        return "";
+      }
+      const ctrlHtml = deps.wasm.exportControlHtml(ctx.sec, ctx.ppi, ctx.ci, "") || "";
+      if (!ctrlHtml) return "";
+      const parser = new DOMParser();
+      const hdoc = parser.parseFromString(ctrlHtml, "text/html");
+      const rows = Array.from(hdoc.querySelectorAll("tr"));
+      if (rows.length === 0) return "";
+      const outLines = [];
+      for (let r = range.startRow; r <= Math.min(range.endRow, rows.length - 1); r++) {
+        const cells = Array.from(rows[r].querySelectorAll("td, th"));
+        const rowVals = [];
+        for (let c = range.startCol; c <= Math.min(range.endCol, cells.length - 1); c++) {
+          rowVals.push((cells[c].textContent || "").replace(/\s+/g, " ").trim());
+        }
+        outLines.push(rowVals.join("\t"));
+      }
+      return outLines.join("\n");
+    } catch {
+      return "";
+    }
+  }
+
   function attachFrameHooks() {
     if (_hooksAttached || !_frameEl || !_frameEl.contentWindow) return;
     const win = _frameEl.contentWindow;
@@ -585,6 +877,7 @@
 
     _hooksAttached = true;
     installPictureContextMenuExtension(deps);
+    installTextColorPaletteExtension(deps);
 
     try {
       const eb = deps.eventBus || (deps.getInputHandler && deps.getInputHandler()?.eventBus);
@@ -592,6 +885,19 @@
         eb.on("document-changed", markDocChanged);
         eb.on("document-dirty-changed", markDocChanged);
         eb.on("document-mutated", markDocChanged);
+        eb.on("table-object-selection-changed", (selected) => {
+          if (!selected) return;
+          const runRender = () => {
+            try {
+              const ih = deps.getInputHandler && deps.getInputHandler();
+              if (ih && typeof ih.renderTableObjectSelection === "function") {
+                ih.renderTableObjectSelection();
+              }
+            } catch {}
+          };
+          runRender();
+          requestAnimationFrame(runRender);
+        });
       }
     } catch {}
 
@@ -644,6 +950,90 @@
               e.stopPropagation();
               return;
             }
+          }
+
+          // [V1.14.7] Ctrl+F10 -> 문자표 열기 (정품 한글 단축키 연동)
+          if (isCtrl && !e.altKey && !e.shiftKey && (e.code === "F10" || e.key === "F10")) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            e.stopPropagation();
+            try {
+              const ih = deps && typeof deps.getInputHandler === "function" ? deps.getInputHandler() : null;
+              if (ih && ih.dispatcher && typeof ih.dispatcher.dispatch === "function") {
+                ih.dispatcher.dispatch("insert:symbols");
+              }
+            } catch {}
+            return;
+          }
+
+          // [V1.14.7] 한글 자판(IME) 상태 포함 Ctrl+C / Ctrl+X 표 선택 및 셀 블록 복사 보강
+          if (isCtrl && !e.altKey && !e.shiftKey && (e.code === "KeyC" || e.code === "KeyX")) {
+            try {
+              const ih = deps && typeof deps.getInputHandler === "function" ? deps.getInputHandler() : null;
+              if (ih && typeof ih.isInTableObjectSelection === "function" && ih.isInTableObjectSelection()) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                e.stopPropagation();
+                if (ih.dispatcher && typeof ih.dispatcher.dispatch === "function") {
+                  ih.dispatcher.dispatch(e.code === "KeyC" ? "edit:copy" : "edit:cut");
+                }
+                return;
+              }
+              if (
+                e.code === "KeyC" &&
+                ih &&
+                ih.cursor &&
+                typeof ih.cursor.isInCellSelectionMode === "function" &&
+                ih.cursor.isInCellSelectionMode()
+              ) {
+                const ctx = typeof ih.getCellTableContext === "function" ? ih.getCellTableContext() : null;
+                const range = typeof ih.getSelectedCellRange === "function" ? ih.getSelectedCellRange() : null;
+                const dims =
+                  ctx && deps.wasm && typeof deps.wasm.getTableDimensions === "function"
+                    ? deps.wasm.getTableDimensions(ctx.sec, ctx.ppi, ctx.ci)
+                    : null;
+                const totalRows = Number((ctx && ctx.rowCount) || (dims && (dims.rowCount ?? dims.rows)) || 0);
+                const totalCols = Number((ctx && ctx.colCount) || (dims && (dims.colCount ?? dims.cols)) || 0);
+                const isFullTableSelected = Boolean(
+                  range &&
+                    totalRows > 0 &&
+                    totalCols > 0 &&
+                    range.startRow === 0 &&
+                    range.startCol === 0 &&
+                    range.endRow >= totalRows - 1 &&
+                    range.endCol >= totalCols - 1
+                );
+                if (isFullTableSelected) {
+                  e.preventDefault();
+                  e.stopImmediatePropagation();
+                  e.stopPropagation();
+                  ih.cursor.exitCellSelectionMode();
+                  if (ih.cellSelectionRenderer && typeof ih.cellSelectionRenderer.clear === "function") {
+                    ih.cellSelectionRenderer.clear();
+                  }
+                  ih.cursor.enterTableObjectSelectionDirect(ctx.sec, ctx.ppi, ctx.ci);
+                  if (typeof ih.renderTableObjectSelection === "function") ih.renderTableObjectSelection();
+                  if (deps.eventBus && typeof deps.eventBus.emit === "function") {
+                    deps.eventBus.emit("table-object-selection-changed", true);
+                  }
+                  if (typeof ih.performCopy === "function") ih.performCopy();
+                  return;
+                }
+                const partialText = extractPartialCellSelectionText(deps, ctx, range);
+                if (partialText) {
+                  e.preventDefault();
+                  e.stopImmediatePropagation();
+                  e.stopPropagation();
+                  if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+                    navigator.clipboard.writeText(partialText).catch(() => {});
+                  }
+                  if (typeof showToast === "function") {
+                    showToast("선택한 셀의 텍스트를 복사했습니다.");
+                  }
+                  return;
+                }
+              }
+            } catch {}
           }
 
           // 한글 IME 상태에서도 Ctrl+S 가로채기 -> 앱 내부 즉시 저장 (브라우저 다운로드 창 차단)
