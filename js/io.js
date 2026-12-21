@@ -2810,9 +2810,9 @@ function restoreZenBackupData(parsed, onCompleteCallback) {
       backup: desktopMasterId,
       security: typeof globalSecurityFolderId !== "undefined" ? globalSecurityFolderId : null,
       trash: typeof globalTrashFolderId !== "undefined" ? globalTrashFolderId : null,
-      bh_official: typeof globalBhOfficialFolderId !== "undefined" ? globalBhOfficialFolderId : null,
-      bh_memo: typeof globalBhMemoFolderId !== "undefined" ? globalBhMemoFolderId : null,
-      bh_doc: typeof globalBhDocFolderId !== "undefined" ? globalBhDocFolderId : null,
+      bh_official: desktopMasterId,
+      bh_memo: desktopMasterId,
+      bh_doc: desktopMasterId,
     };
 
     const existingBySyncId = new Map();
@@ -2881,18 +2881,9 @@ function restoreZenBackupData(parsed, onCompleteCallback) {
       syncIdToNewId.set("sys_trash", sysMasterByType.trash);
       newIdToSyncId.set(sysMasterByType.trash, "sys_trash");
     }
-    if (sysMasterByType.bh_official) {
-      syncIdToNewId.set("sys_bh_official", sysMasterByType.bh_official);
-      newIdToSyncId.set(sysMasterByType.bh_official, "sys_bh_official");
-    }
-    if (sysMasterByType.bh_memo) {
-      syncIdToNewId.set("sys_bh_memo", sysMasterByType.bh_memo);
-      newIdToSyncId.set(sysMasterByType.bh_memo, "sys_bh_memo");
-    }
-    if (sysMasterByType.bh_doc) {
-      syncIdToNewId.set("sys_bh_doc", sysMasterByType.bh_doc);
-      newIdToSyncId.set(sysMasterByType.bh_doc, "sys_bh_doc");
-    }
+    if (sysMasterByType.desktop) { syncIdToNewId.set("sys_bh_official", sysMasterByType.desktop); }
+    if (sysMasterByType.desktop) { syncIdToNewId.set("sys_bh_memo", sysMasterByType.desktop); }
+    if (sysMasterByType.desktop) { syncIdToNewId.set("sys_bh_doc", sysMasterByType.desktop); }
 
     function resolveParentId(item, isFolder) {
       if (item.parentId !== undefined && item.parentId !== null) {
@@ -3793,7 +3784,6 @@ function initGlobalFileDragAndDrop() {
   // 1. dragenter (캡처링 단계)
   window.addEventListener("dragenter", (e) => {
     if (!hasFiles(e)) return;
-    if (typeof window.isBlackHolePortalOpen === "function" && window.isBlackHolePortalOpen()) return;
     e.preventDefault();
     dragCounter++;
     if (dragCounter === 1) {
@@ -3804,11 +3794,6 @@ function initGlobalFileDragAndDrop() {
   // 2. dragover (캡처링 단계)
   window.addEventListener("dragover", (e) => {
     if (!hasFiles(e)) return;
-    if (typeof window.isBlackHolePortalOpen === "function" && window.isBlackHolePortalOpen()) {
-      e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
-      return;
-    }
     e.preventDefault();
     e.dataTransfer.dropEffect = "copy";
   }, true);
@@ -3816,7 +3801,6 @@ function initGlobalFileDragAndDrop() {
   // 3. dragleave (캡처링 단계)
   window.addEventListener("dragleave", (e) => {
     if (!hasFiles(e)) return;
-    if (typeof window.isBlackHolePortalOpen === "function" && window.isBlackHolePortalOpen()) return;
     e.preventDefault();
     dragCounter = Math.max(0, dragCounter - 1);
     if (dragCounter === 0) {
@@ -3834,17 +3818,6 @@ function initGlobalFileDragAndDrop() {
 
     const files = Array.from(e.dataTransfer.files || []);
     if (files.length > 0) {
-      if (typeof window.isBlackHolePortalOpen === "function" && window.isBlackHolePortalOpen()) {
-        const dropZone = document.getElementById("zen-bh-orb-dropzone");
-        const shell = document.getElementById("zen-blackhole-portal-shell");
-        const inBlackHoleShell = !!(e.target && typeof e.target.closest === "function" && e.target.closest("#zen-blackhole-portal-shell"));
-        if (shell) shell._bhDragDepth = 0;
-        if (dropZone) dropZone.classList.remove("is-drag-hover", "is-external-memo-hover");
-        if (inBlackHoleShell && typeof window.handleBlackHoleDroppedFiles === "function") {
-          window.handleBlackHoleDroppedFiles(files);
-        }
-        return;
-      }
       if (typeof promptFileDropAction === "function") {
         promptFileDropAction(files);
       } else {

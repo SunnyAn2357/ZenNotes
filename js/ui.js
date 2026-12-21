@@ -563,8 +563,6 @@ if ("serviceWorker" in navigator) {
       "fm-security-modal",
       "app-lock-setup-modal",
       "send-to-schedule-modal",
-      "zen-blackhole-portal-layer",
-      "zen-memo-title-modal",
       "fm-name-prompt-modal",
       "link-insert-modal",
       "video-insert-modal",
@@ -1132,14 +1130,8 @@ function lockAppScreen(reason = "auto") {
   }
 
   // 열려 있는 컨텍스트/드롭다운 메뉴 및 민감 모달 정리
-  if (typeof window.cancelPendingBlackHoleAutoSchedule === "function") {
-    window.cancelPendingBlackHoleAutoSchedule();
-  }
   if (typeof window.closeSendToScheduleModal === "function") {
     window.closeSendToScheduleModal(true);
-  }
-  if (typeof window.closeBlackHolePortal === "function") {
-    window.closeBlackHolePortal(true);
   }
   if (typeof closeLeftNoteMenu === "function") closeLeftNoteMenu();
   if (typeof closeAllMemoMenus === "function") closeAllMemoMenus();
@@ -2545,7 +2537,6 @@ function openSettingsModal() {
   updateSegmentedActive('setting-recent-count-segmented', String(recentCount));
   if (typeof updateExportLocationUI === 'function') updateExportLocationUI();
   if (typeof refreshNotesAutoBackupSettingsUI === 'function') refreshNotesAutoBackupSettingsUI();
-  if (typeof syncMyAiApiKeySettingsUI === 'function') syncMyAiApiKeySettingsUI();
   if (typeof syncAppLockSettingsUI === 'function') syncAppLockSettingsUI();
 
   modal.style.display = 'flex';

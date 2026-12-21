@@ -3402,29 +3402,6 @@ document.addEventListener("keydown", (e) => {
             if (typeof closeActiveZenDialog === "function") closeActiveZenDialog(false);
             return;
         }
-
-        const bhPrivModal = document.getElementById("bh-privacy-settings-modal");
-        if (bhPrivModal && bhPrivModal.style.display === "flex") {
-            if (typeof closeBlackHolePrivacySettingsModal === "function") closeBlackHolePrivacySettingsModal();
-            else bhPrivModal.style.display = "none";
-            return;
-        }
-
-        const bhPromptModal = document.getElementById("bh-prompt-modal");
-        if (bhPromptModal && bhPromptModal.style.display === "flex") {
-            if (typeof closeBlackHolePromptModal === "function") closeBlackHolePromptModal();
-            else bhPromptModal.style.display = "none";
-            return;
-        }
-
-        // [V1.6.0] 블랙홀 포털 및 일정관리 보내기 모달 닫기
-        const bhLayer = document.getElementById("zen-blackhole-portal-layer");
-        if (bhLayer && bhLayer.style.display !== "none" && bhLayer.style.display !== "") {
-            if (typeof window.closeBlackHolePortal === "function") window.closeBlackHolePortal();
-            else bhLayer.style.display = "none";
-            return;
-        }
-
         const stsModal = document.getElementById("send-to-schedule-modal");
         if (stsModal && stsModal.style.display === "flex") {
             if (typeof window.closeSendToScheduleModal === "function") window.closeSendToScheduleModal();
@@ -3713,22 +3690,7 @@ window.addEventListener("popstate", (e) => {
         if (typeof closeActiveZenDialog === "function") closeActiveZenDialog(true);
         return;
     }
-
-    const bhPrivModal = document.getElementById("bh-privacy-settings-modal");
-    if (bhPrivModal && bhPrivModal.style.display === "flex") {
-        if (typeof closeBlackHolePrivacySettingsModal === "function") closeBlackHolePrivacySettingsModal(true);
-        else bhPrivModal.style.display = "none";
-        return;
-    }
-
-    const bhPromptModal = document.getElementById("bh-prompt-modal");
-    if (bhPromptModal && bhPromptModal.style.display === "flex") {
-        if (typeof closeBlackHolePromptModal === "function") closeBlackHolePromptModal(true);
-        else bhPromptModal.style.display = "none";
-        return;
-    }
-
-    const fmNamePromptModal = document.getElementById("fm-name-prompt-modal");
+        const fmNamePromptModal = document.getElementById("fm-name-prompt-modal");
     if (fmNamePromptModal && fmNamePromptModal.style.display === "flex") {
         if (typeof closeFmTextInputModal === "function") closeFmTextInputModal(null, true);
         return;
@@ -3741,16 +3703,7 @@ window.addEventListener("popstate", (e) => {
         else appLockSetupModal.style.display = "none";
         return;
     }
-
-    // [V1.6.0] 블랙홀 포털 및 일정관리 보내기 모달 뒤로가기 닫기
-    const bhLayer = document.getElementById("zen-blackhole-portal-layer");
-    if (bhLayer && bhLayer.style.display !== "none" && bhLayer.style.display !== "") {
-        if (typeof window.closeBlackHolePortal === "function") window.closeBlackHolePortal(true);
-        else bhLayer.style.display = "none";
-        return;
-    }
-
-    const stsModal = document.getElementById("send-to-schedule-modal");
+        const stsModal = document.getElementById("send-to-schedule-modal");
     if (stsModal && stsModal.style.display === "flex") {
         if (typeof window.closeSendToScheduleModal === "function") window.closeSendToScheduleModal(true);
         else stsModal.style.display = "none";

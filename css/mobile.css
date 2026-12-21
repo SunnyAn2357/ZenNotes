@@ -590,10 +590,7 @@
         border-radius: 8px !important;
     }
 
-    /* [V1.9.3] 모바일 모드: 블랙홀 · TimelyGPT · .myns 공유하기 비활성화 & Zen 원클릭 로그인 버튼 */
-    #zen-blackhole-btn,
-    #zen-blackhole-portal-layer,
-    .zen-settings-ai-section,
+    /* [V2.0.0] 모바일 모드: .myns 공유하기 비활성화 & Zen 원클릭 로그인 버튼 */
     .util-btn-share,
     #btn-auth {
         display: none !important;

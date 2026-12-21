@@ -465,7 +465,7 @@
         if (typeof createNewMemoSmart === "function") createNewMemoSmart();
         return;
       }
-      const btn = (e && e.currentTarget) || document.querySelector(".new-note-btn");
+      const btn = (e && e.currentTarget) || document.getElementById("zen-new-note-btn") || document.querySelector(".new-note-btn");
       if (!openTemplateQuickPopover(btn, "quill", quillTemplates)) {
         if (typeof createNewMemoSmart === "function") createNewMemoSmart();
       }

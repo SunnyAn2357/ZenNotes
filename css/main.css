@@ -7637,7 +7637,9 @@ body.light-theme .zen-sts-multi-count {
 
 #sts-start-date::placeholder,
 #sts-due-date::placeholder,
-#sts-time-input::placeholder {
+#sts-time-input::placeholder,
+#sts-custom-day-rem::placeholder,
+#sts-custom-hour-rem::placeholder {
     color: #94a3b8;
     font-style: normal;
     opacity: 0.82;
@@ -7752,14 +7754,39 @@ body.light-theme .zen-sts-multi-count {
 
 .zen-sts-rem-row {
     display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 10px;
+}
+
+.zen-sts-rem-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.zen-sts-rem-group-day {
+    flex: 0.92 1 0;
+}
+
+.zen-sts-rem-group-time {
+    flex: 1.18 1 0;
+}
+
+.zen-sts-rem-divider {
+    width: 1px;
+    height: 22px;
+    background: var(--border);
+    flex-shrink: 0;
+    opacity: 0.85;
 }
 
 .zen-sts-chip {
     position: relative;
     display: inline-flex;
     align-items: center;
+    flex-shrink: 0;
     cursor: pointer;
 }
 
@@ -7775,10 +7802,13 @@ body.light-theme .zen-sts-multi-count {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 6px 12px;
+    height: 30px;
+    box-sizing: border-box;
+    padding: 5px 11px;
     border-radius: 999px;
     font-size: 12px;
     font-weight: 500;
+    white-space: nowrap;
     color: var(--text-muted);
     background: var(--bg);
     border: 1px solid var(--border);
@@ -7802,6 +7832,42 @@ body.light-theme .zen-sts-chip input:checked + span {
     background: rgba(37, 99, 235, 0.1);
     border-color: var(--accent);
     color: var(--accent);
+}
+
+.zen-sts-rem-input {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 30px;
+    padding: 4px 9px;
+    font-size: 12px;
+    border-radius: 8px;
+    transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.zen-sts-rem-input.has-value {
+    border-color: var(--accent);
+    background: rgba(120, 169, 255, 0.1);
+}
+
+body.light-theme .zen-sts-rem-input.has-value {
+    border-color: var(--accent);
+    background: rgba(37, 99, 235, 0.06);
+}
+
+@media (max-width: 640px) {
+    .zen-sts-rem-row {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .zen-sts-rem-group-day,
+    .zen-sts-rem-group-time {
+        flex: 1 1 100%;
+    }
+
+    .zen-sts-rem-divider {
+        display: none;
+    }
 }
 
 .zen-sts-links-preview {
@@ -10619,4 +10685,128 @@ body.light-theme .bh-prompt-send-btn:disabled {
 
 .zen-tpl-act-btn.is-danger:hover {
     background: var(--danger-soft-bg);
+}
+
+
+/* ============================================================================
+ * [V2.0.0] 좌측 '새 노트 작성' 제목 + 일반 노트 / 한글 문서 나란히 아이콘 버튼
+ * (쓰레기통 비우기 버튼 #trash-pane .new-note-btn 은 영향받지 않도록 엄격 스코프)
+ * ============================================================================ */
+.col-left .nav-action-row {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    width: 100% !important;
+    height: 38px !important;
+    min-height: 38px !important;
+    gap: 8px !important;
+    padding: 0 2px !important;
+    box-sizing: border-box !important;
+}
+
+.col-left .nav-action-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--text-main);
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    user-select: none;
+    -webkit-user-select: none;
+    caret-color: transparent;
+    padding-left: 4px;
+    flex: 1;
+    min-width: 0;
+}
+
+.col-left .nav-action-btns {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.col-left:not(.collapsed) .nav-action-row .nav-create-icon-btn,
+.col-left:not(.collapsed) .nav-action-row .new-note-btn,
+.col-left:not(.collapsed) .nav-action-row #zen-new-hwpx-btn {
+    flex: 0 0 auto !important;
+    width: 38px !important;
+    min-width: 38px !important;
+    height: 34px !important;
+    min-height: 34px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border-radius: 9px !important;
+    border: 1px solid var(--border) !important;
+    background: var(--surface) !important;
+    color: var(--text-main) !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    cursor: pointer !important;
+    box-sizing: border-box !important;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease !important;
+}
+
+.col-left:not(.collapsed) .nav-action-row .new-note-btn::after {
+    display: none !important;
+}
+
+.col-left:not(.collapsed) .nav-action-row .nav-create-icon-btn:hover,
+.col-left:not(.collapsed) .nav-action-row .new-note-btn:hover,
+.col-left:not(.collapsed) .nav-action-row #zen-new-hwpx-btn:hover {
+    background: var(--surface-hover) !important;
+    border-color: var(--accent) !important;
+    color: var(--accent) !important;
+}
+
+.col-left:not(.collapsed) .nav-action-row .nav-create-icon-btn:active,
+.col-left:not(.collapsed) .nav-action-row .new-note-btn:active,
+.col-left:not(.collapsed) .nav-action-row #zen-new-hwpx-btn:active {
+    transform: scale(0.95);
+}
+
+.col-left .nav-action-row .new-note-btn i {
+    font-size: 16px !important;
+    width: 18px !important;
+    height: 18px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+
+.col-left .nav-action-row #zen-new-hwpx-btn svg {
+    width: 18px !important;
+    height: 18px !important;
+    display: block !important;
+}
+
+.col-left.collapsed .nav-action-title,
+.col-left.collapsed .nav-action-row #zen-new-hwpx-btn {
+    display: none !important;
+}
+
+.col-left.collapsed .nav-action-row {
+    justify-content: center !important;
+}
+
+.col-left.collapsed .nav-action-btns {
+    gap: 0 !important;
+}
+
+.col-left.collapsed .nav-action-row .new-note-btn {
+    width: 34px !important;
+    height: 34px !important;
+    border-radius: 50% !important;
+    border: 1px solid var(--border) !important;
+    background: var(--surface) !important;
+}
+
+/* [V2.0.0] 폐기된 블랙홀 트리거/포털/AI 설정 숨김 */
+.zen-blackhole-trigger-btn,
+.zen-settings-ai-section,
+#zen-blackhole-portal-layer,
+#bh-privacy-settings-modal,
+#bh-prompt-modal,
+#zen-memo-title-modal {
+    display: none !important;
 }

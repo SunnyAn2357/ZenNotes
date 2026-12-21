@@ -1,6 +1,5 @@
 // 캐시 이름 (앱을 업데이트할 때마다 v2, v3... 로 숫자를 올려주세요!)
-const CACHE_NAME = 'zennotes-cache-v1.14.7';
-const NER_MODEL_CACHE_NAME = 'zennotes-ner-model-v1';
+const CACHE_NAME = 'zennotes-cache-v2.0.0';
 const RHWP_ENGINE_CACHE_NAME = 'zennotes-rhwp-v2';
 
 // 반드시 캐싱해야 할 내 서버의 기본 파일들
@@ -10,18 +9,18 @@ const STATIC_ASSETS = [
     './manifest.json',
     './lib/fonts/code-fonts.css?v=1.13.3',
     './lib/highlight/highlight-extra-langs.min.js?v=1.13.3',
-    './css/main.css?v=1.14.6',
-    './css/mobile.css?v=1.13.3',
-    './js/globals.js?v=1.13.3',
-    './js/db.js?v=1.14.6',
-    './js/ui.js?v=1.14.6',
-    './js/editor.js?v=1.13.3',
-    './js/hwpx_editor.js?v=1.14.7',
-    './js/templates.js?v=1.14.4',
-    './js/file_manager.js?v=1.14.6',
-    './js/io.js?v=1.13.3',
-    './js/auth.js?v=1.13.3',
-    './js/zen_bridge.js?v=1.14.7',
+    './css/main.css?v=2.0.0',
+    './css/mobile.css?v=2.0.0',
+    './js/globals.js?v=2.0.0',
+    './js/db.js?v=2.0.0',
+    './js/ui.js?v=2.0.0',
+    './js/editor.js?v=2.0.0',
+    './js/hwpx_editor.js?v=2.0.0',
+    './js/templates.js?v=2.0.0',
+    './js/file_manager.js?v=2.0.0',
+    './js/io.js?v=2.0.0',
+    './js/auth.js?v=2.0.0',
+    './js/zen_bridge.js?v=2.0.0',
     './favicon.ico',
     './favicon.svg',
     './apple-touch-icon.png',
@@ -50,7 +49,7 @@ self.addEventListener('activate', event => {
         caches.keys().then(keys => {
             return Promise.all(
                 keys.map(key => {
-                    if (key !== CACHE_NAME && key !== NER_MODEL_CACHE_NAME && key !== RHWP_ENGINE_CACHE_NAME) {
+                    if (key !== CACHE_NAME && key !== RHWP_ENGINE_CACHE_NAME) {
                         return caches.delete(key);
                     }
                 })
@@ -75,22 +74,6 @@ self.addEventListener('fetch', event => {
     try {
         reqPath = new URL(reqUrl).pathname;
     } catch { }
-    if (reqPath.includes('/models/') || reqPath.includes('/lib/onnx/')) {
-        event.respondWith(
-            caches.open(NER_MODEL_CACHE_NAME).then(cache => {
-                return cache.match(event.request).then(cached => {
-                    if (cached) return cached;
-                    return fetch(event.request).then(networkResponse => {
-                        if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
-                            cache.put(event.request, networkResponse.clone());
-                        }
-                        return networkResponse;
-                    });
-                });
-            })
-        );
-        return;
-    }
 
     if (reqPath.includes('/lib/rhwp/')) {
         event.respondWith(

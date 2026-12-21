@@ -65,9 +65,6 @@ function getFmFolderDisplayTitle(folder) {
   if (folder.isSystem === "desktop" || folder.syncId === "sys_desktop") return "임시 폴더";
   if (folder.isSystem === "trash" || folder.syncId === "sys_trash") return "휴지통";
   if (folder.isSystem === "security" || folder.syncId === "sys_security") return "보안 폴더";
-  if (folder.isSystem === "bh_official" || folder.syncId === "sys_bh_official") return "공문 분석";
-  if (folder.isSystem === "bh_memo" || folder.syncId === "sys_bh_memo") return "쪽지 분석";
-  if (folder.isSystem === "bh_doc" || folder.syncId === "sys_bh_doc") return "문서 분석";
   return folder.title || "폴더";
 }
 
@@ -554,11 +551,6 @@ function openFmItemMenu(e, id, type, isTrashMode, sysType, isPinned = false) {
                     <div class="fm-dropdown-item" onclick="createNewMemoInFolder(${id})"><i class="fa-solid fa-pen-to-square"></i> 여기에 새 노트</div>
                     <div class="fm-dropdown-item" onclick="createFolderInsideTarget(${id})"><i class="fa-solid fa-folder-plus"></i> 하위 폴더 만들기</div>
                     <div class="fm-dropdown-item" onclick="emptyTempFolder()"><i class="fa-solid fa-broom" style="color: var(--danger);"></i> 임시 폴더 비우기</div>
-                `;
-  } else if (sysType === "bh_official" || sysType === "bh_memo" || sysType === "bh_doc") {
-    html = `
-                    <div class="fm-dropdown-item" onclick="createNewMemoInFolder(${id})"><i class="fa-solid fa-pen-to-square"></i> 여기에 새 노트</div>
-                    <div class="fm-dropdown-item" onclick="createFolderInsideTarget(${id})"><i class="fa-solid fa-folder-plus"></i> 하위 폴더 만들기</div>
                 `;
   } else if (sysType === "security") {
     const secAutoLockOn = isSecurityAutoLockEnabled();
@@ -3709,24 +3701,12 @@ function openSidebarContextMenu(e, meta) {
       items.push({ label: "하위 모두 접기", icon: "fa-solid fa-angles-up", fn: () => subtreeExpandAction(meta.id, false) });
       items.push({ divider: true });
       items.push({ label: "임시 폴더 비우기", icon: "fa-solid fa-broom", danger: true, fn: () => emptyTempFolder() });
-    } else if (sysType === "bh_official" || sysType === "bh_memo" || sysType === "bh_doc") {
-      items.push({ label: "이 폴더에 새 노트", icon: "fa-solid fa-pen-to-square", fn: () => createNoteAction(meta.id) });
-      items.push({ label: "하위 폴더 만들기", icon: "fa-solid fa-folder-plus", fn: () => createFolderAction(meta.id) });
-      items.push({ divider: true });
-      items.push({ label: "하위 모두 펼치기", icon: "fa-solid fa-angles-down", fn: () => subtreeExpandAction(meta.id, true) });
-      items.push({ label: "하위 모두 접기", icon: "fa-solid fa-angles-up", fn: () => subtreeExpandAction(meta.id, false) });
-    } else if (sysType === "trash") {
+  } else if (sysType === "trash") {
       items.push({ label: "하위 모두 펼치기", icon: "fa-solid fa-angles-down", fn: () => subtreeExpandAction(meta.id, true) });
       items.push({ label: "하위 모두 접기", icon: "fa-solid fa-angles-up", fn: () => subtreeExpandAction(meta.id, false) });
       items.push({ divider: true });
       items.push({ label: "휴지통 비우기", icon: "fa-solid fa-trash-can", danger: true, fn: () => emptyTrash() });
-    } else if (sysType === "bh_official" || sysType === "bh_memo" || sysType === "bh_doc") {
-      items.push({ label: "이 폴더에 새 노트", icon: "fa-solid fa-pen-to-square", fn: () => createNoteAction(meta.id) });
-      items.push({ label: "하위 폴더 만들기", icon: "fa-solid fa-folder-plus", fn: () => createFolderAction(meta.id) });
-      items.push({ divider: true });
-      items.push({ label: "하위 모두 펼치기", icon: "fa-solid fa-angles-down", fn: () => subtreeExpandAction(meta.id, true) });
-      items.push({ label: "하위 모두 접기", icon: "fa-solid fa-angles-up", fn: () => subtreeExpandAction(meta.id, false) });
-    } else if (sysType === "security") {
+  } else if (sysType === "security") {
       const unlocked = Boolean(isSecurityUnlocked && currentSecKey);
       if (!unlocked) {
         items.push({ label: "잠금 해제", icon: "fa-solid fa-lock-open", fn: () => {
@@ -4695,16 +4675,7 @@ function createTreeFolderElement(folderObj, depth, cache, options) {
 
   let folderIconClass = isExpanded ? "fa-regular fa-folder-open" : "fa-regular fa-folder";
   let extraIconClass = "";
-  if (folderObj.isSystem === "bh_official") {
-    folderIconClass = "fa-solid fa-file-signature";
-    extraIconClass = "is-bh-official";
-  } else if (folderObj.isSystem === "bh_memo") {
-    folderIconClass = "fa-regular fa-paper-plane";
-    extraIconClass = "is-bh-memo";
-  } else if (folderObj.isSystem === "bh_doc") {
-    folderIconClass = "fa-regular fa-file-lines";
-    extraIconClass = "is-bh-doc";
-  } else if (folderObj.isSystem === "desktop") {
+  if (folderObj.isSystem === "desktop") {
     folderIconClass = "fa-solid fa-inbox";
     extraIconClass = "is-desktop";
   } else if (isTrashRoot) {
@@ -4948,19 +4919,9 @@ function renderExplorerTreeSurface(surface = "sidebar") {
     const savedScroll = list.scrollTop;
     const frag = document.createDocumentFragment();
     const rootFolders = (cache.childrenFoldersByParent.get(null) || []).slice();
-    const bhOfficialFolder = rootFolders.find(
-      (f) => f.isSystem === "bh_official" || f.syncId === "sys_bh_official" ||
-        (typeof globalBhOfficialFolderId !== "undefined" && globalBhOfficialFolderId !== null && f.id === globalBhOfficialFolderId),
-    );
-    const bhMemoFolder = rootFolders.find(
-      (f) => f.isSystem === "bh_memo" || f.syncId === "sys_bh_memo" ||
-        (typeof globalBhMemoFolderId !== "undefined" && globalBhMemoFolderId !== null && f.id === globalBhMemoFolderId),
-    );
-    const bhDocFolder = rootFolders.find(
-      (f) => f.isSystem === "bh_doc" || f.syncId === "sys_bh_doc" ||
-        (typeof globalBhDocFolderId !== "undefined" && globalBhDocFolderId !== null && f.id === globalBhDocFolderId),
-    );
-    const desktopFolder = rootFolders.find((f) => f.id === globalDesktopFolderId || f.isSystem === "desktop");
+
+
+const desktopFolder = rootFolders.find((f) => f.id === globalDesktopFolderId || f.isSystem === "desktop");
     const securityFolder = rootFolders.find((f) => f.id === globalSecurityFolderId || f.isSystem === "security");
     const userRootFolders = rootFolders
       .filter(
@@ -5303,19 +5264,9 @@ function renderExplorerTreeSurface(surface = "sidebar") {
   }
 
   const rootFolders = (cache.childrenFoldersByParent.get(null) || []).slice();
-  const bhOfficialFolder = rootFolders.find(
-    (f) => f.isSystem === "bh_official" || f.syncId === "sys_bh_official" ||
-      (typeof globalBhOfficialFolderId !== "undefined" && globalBhOfficialFolderId !== null && f.id === globalBhOfficialFolderId),
-  );
-  const bhMemoFolder = rootFolders.find(
-    (f) => f.isSystem === "bh_memo" || f.syncId === "sys_bh_memo" ||
-      (typeof globalBhMemoFolderId !== "undefined" && globalBhMemoFolderId !== null && f.id === globalBhMemoFolderId),
-  );
-  const bhDocFolder = rootFolders.find(
-    (f) => f.isSystem === "bh_doc" || f.syncId === "sys_bh_doc" ||
-      (typeof globalBhDocFolderId !== "undefined" && globalBhDocFolderId !== null && f.id === globalBhDocFolderId),
-  );
-  const desktopFolder = rootFolders.find((f) => f.id === globalDesktopFolderId || f.isSystem === "desktop");
+
+
+const desktopFolder = rootFolders.find((f) => f.id === globalDesktopFolderId || f.isSystem === "desktop");
   const securityFolder = rootFolders.find((f) => f.id === globalSecurityFolderId || f.isSystem === "security");
   const trashFolder = cache.trashFolderObj;
   const userRootFolders = rootFolders
@@ -5334,19 +5285,13 @@ function renderExplorerTreeSurface(surface = "sidebar") {
   const homeRootNotes = sortSidebarNotes(cache.childrenNotesByParent.get(null) || []);
 
   const driveChildCount =
-    (bhOfficialFolder ? 1 : 0) +
-    (bhMemoFolder ? 1 : 0) +
-    (bhDocFolder ? 1 : 0) +
-    (desktopFolder ? 1 : 0) +
+                (desktopFolder ? 1 : 0) +
     userRootFolders.length +
     homeRootNotes.length +
     (trashFolder ? 1 : 0);
   frag.appendChild(createTreeDriveElement(driveChildCount, surface));
 
   if (!st.isDriveCollapsed()) {
-    if (bhOfficialFolder) appendFolderSubtree(bhOfficialFolder, 1, false, "drive:root");
-    if (bhMemoFolder) appendFolderSubtree(bhMemoFolder, 1, false, "drive:root");
-    if (bhDocFolder) appendFolderSubtree(bhDocFolder, 1, false, "drive:root");
     if (desktopFolder) appendFolderSubtree(desktopFolder, 1, false, "drive:root");
     userRootFolders.forEach((uf) => appendFolderSubtree(uf, 1, false, "drive:root"));
     homeRootNotes.forEach((hn) => {
