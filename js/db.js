@@ -522,38 +522,7 @@ async function initFileSystem() {
       globalBhOfficialFolderId = null;
       globalBhMemoFolderId = null;
       globalBhDocFolderId = null;
-      
-    // [V2.0.0] 구 블랙홀 분석 폴더 3종(공문/쪽지/문서 분석) 안전 은퇴: 내부 노트·하위폴더는 임시 폴더로 무손실 이관
-    globalBhOfficialFolderId = null;
-    globalBhMemoFolderId = null;
-    globalBhDocFolderId = null;
-    const legacyBhFolders = [
-      ...sysGroups.bh_official,
-      ...sysGroups.bh_memo,
-      ...sysGroups.bh_doc,
-      ...allData.filter((m) => m && m.type === "folder" && !m.isPermanentlyDeleted && !m.isSystem &&
-        (m.syncId === "sys_bh_official" || m.syncId === "sys_bh_memo" || m.syncId === "sys_bh_doc"))
-    ];
-    if (legacyBhFolders.length > 0) {
-      const targetDesktop = globalDesktopFolderId;
-      const seenRetire = new Set();
-      legacyBhFolders.forEach((bf) => {
-        if (!bf || seenRetire.has(bf.id)) return;
-        seenRetire.add(bf.id);
-        if (targetDesktop !== null && targetDesktop !== undefined) {
-          dupToMasterMap.set(bf.id, targetDesktop);
-        }
-        bf.isDeleted = true;
-        bf.deletedAt = bf.deletedAt || Date.now();
-        bf.isPermanentlyDeleted = true;
-        bf.updatedAt = Date.now();
-        store.put(bf);
-        duplicateIds.add(bf.id);
-        needsUpdate = true;
-      });
-    }
-
-    globalBackupFolderId = null;
+      globalBackupFolderId = null;
 
       needsMigration = allData.filter((item) => item && item.type === undefined);
 
@@ -791,6 +760,36 @@ function healDatabase(callback) {
     if (sysGroups.backup.length > 0) {
       const targetDesktop = globalDesktopFolderId;
       sysGroups.backup.forEach((bf) => {
+        if (targetDesktop !== null && targetDesktop !== undefined) {
+          dupToMasterMap.set(bf.id, targetDesktop);
+        }
+        bf.isDeleted = true;
+        bf.deletedAt = bf.deletedAt || Date.now();
+        bf.isPermanentlyDeleted = true;
+        bf.updatedAt = Date.now();
+        store.put(bf);
+        duplicateIds.add(bf.id);
+        needsUpdate = true;
+      });
+    }
+
+    // [V2.0.1] 구 블랙홀 분석 폴더 3종(공문/쪽지/문서 분석) 안전 은퇴: 내부 노트·하위폴더는 임시 폴더로 무손실 이관
+    globalBhOfficialFolderId = null;
+    globalBhMemoFolderId = null;
+    globalBhDocFolderId = null;
+    const legacyBhFolders = [
+      ...(sysGroups.bh_official || []),
+      ...(sysGroups.bh_memo || []),
+      ...(sysGroups.bh_doc || []),
+      ...allData.filter((m) => m && m.type === "folder" && !m.isPermanentlyDeleted && !m.isSystem &&
+        (m.syncId === "sys_bh_official" || m.syncId === "sys_bh_memo" || m.syncId === "sys_bh_doc"))
+    ];
+    if (legacyBhFolders.length > 0) {
+      const targetDesktop = globalDesktopFolderId;
+      const seenRetire = new Set();
+      legacyBhFolders.forEach((bf) => {
+        if (!bf || seenRetire.has(bf.id)) return;
+        seenRetire.add(bf.id);
         if (targetDesktop !== null && targetDesktop !== undefined) {
           dupToMasterMap.set(bf.id, targetDesktop);
         }
