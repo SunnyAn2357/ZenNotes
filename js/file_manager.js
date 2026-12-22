@@ -5006,9 +5006,6 @@ const desktopFolder = rootFolders.find((f) => f.id === globalDesktopFolderId || 
       }
     }
 
-    if (bhOfficialFolder) appendMoveFolderSubtree(bhOfficialFolder, 1, false);
-    if (bhMemoFolder) appendMoveFolderSubtree(bhMemoFolder, 1, false);
-    if (bhDocFolder) appendMoveFolderSubtree(bhDocFolder, 1, false);
     if (desktopFolder) appendMoveFolderSubtree(desktopFolder, 1, false);
     userRootFolders.forEach((uf) => appendMoveFolderSubtree(uf, 1, false));
 
